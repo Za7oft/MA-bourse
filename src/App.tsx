@@ -18,6 +18,7 @@ import { Repartition } from './components/Repartition';
 import { FormulaireTransaction } from './components/FormulaireTransaction';
 import { Historique } from './components/Historique';
 import { Comptes } from './components/Comptes';
+import { ACompleter } from './components/ACompleter';
 
 const TOUS = 'tous';
 
@@ -50,6 +51,18 @@ export default function App() {
 
   const ajouter = (t: Transaction): string | null => {
     const transactions = [...donnees.transactions, t];
+    try {
+      calculerPositions(transactions, {});
+    } catch (e) {
+      return (e as Error).message;
+    }
+    setDonnees({ ...donnees, transactions });
+    return null;
+  };
+
+  /** Remplace une opération existante, après avoir vérifié que l'historique reste cohérent. */
+  const modifier = (t: Transaction): string | null => {
+    const transactions = donnees.transactions.map((x) => (x.id === t.id ? t : x));
     try {
       calculerPositions(transactions, {});
     } catch (e) {
@@ -173,6 +186,7 @@ export default function App() {
 
       {comptes.length > 0 && (
         <>
+          <ACompleter transactions={transactionsVues} onEnregistrer={modifier} />
           <Resume r={resume} />
           <div className="grille">
             <Positions positions={positionsVues} comptes={comptes} afficherCompte={vueTous} onCours={majCours} />
@@ -189,6 +203,7 @@ export default function App() {
             comptes={comptes}
             afficherCompte={vueTous}
             onSupprimer={supprimer}
+            onModifier={modifier}
           />
         </>
       )}

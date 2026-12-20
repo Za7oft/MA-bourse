@@ -30,7 +30,14 @@ export interface Transaction {
   /** Prix unitaire pour achat/vente ; montant pour un dividende ou une opération de compte. */
   prix: number;
   frais: number;
+  /** Date mal connue : texte à afficher à la place (ex. « 2017 », « avant 2026 »). */
+  dateApprox?: string;
+  /** Frais par action, connus avant la quantité (import d'un tableau) : servent à proposer les frais. */
+  fraisUnitaire?: number;
 }
+
+/** Achat ou vente dont la quantité reste à saisir. */
+export const aCompleter = (t: Transaction) => (t.type === 'achat' || t.type === 'vente') && !(t.quantite > 0);
 
 export const estOperationTitre = (t: { type: TransactionType }) =>
   t.type === 'achat' || t.type === 'vente' || t.type === 'dividende';

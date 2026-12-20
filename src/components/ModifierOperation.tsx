@@ -1,0 +1,115 @@
+import { useState, type FormEvent } from 'react';
+import type { Transaction } from '../types';
+import { euros } from '../format';
+
+interface Props {
+  transaction: Transaction;
+  /** Renvoie un message d'erreur, ou null si l'opération est enregistrée. */
+  onEnregistrer: (t: Transaction) => string | null;
+  onAnnuler?: () => void;
+  /** Version courte, pour la liste « À compléter ». */
+  compact?: boolean;
+}
+
+const num = (s: string) => parseFloat(s.replace(',', '.').replace(/\s/g, ''));
+const arrondi = (x: number) => Math.round(x * 100) / 100;
+const texte = (x: number) => (x ? String(x).replace('.', ',') : '');
+
+export const LIBELLES_TYPE: Record<Transaction['type'], string> = {
+  achat: 'Achat',
+  vente: 'Vente',
+  dividende: 'Dividende',
+  versement: 'Versement',
+  retrait: 'Retrait',
+  frais_compte: 'Frais de compte',
+};
+
+export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, compact }: Props) {
+  const titre = t.type === 'achat' || t.type === 'vente';
+  const [date, setDate] = useState(t.date);
+  const [quantite, setQuantite] = useState(texte(t.quantite));
+  const [prix, setPrix] = useState(texte(t.prix));
+  const [frais, setFrais] = useState(texte(t.frais) || '0');
+  const [fraisTouches, setFraisTouches] = useState(t.frais > 0);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  const changerQuantite = (v: string) => {
+    setQuantite(v);
+    // Frais proposés à partir des frais par action du tableau d'origine.
+    const q = num(v);
+    if (!fraisTouches && t.fraisUnitaire != null && q > 0) setFrais(texte(arrondi(q * t.fraisUnitaire)));
+  };
+
+  const soumettre = (e: FormEvent) => {
+    e.preventDefault();
+    const q = titre ? num(quantite) : 0;
+    const p = num(prix);
+    const f = frais.trim() === '' ? 0 : num(frais);
+    if (titre && !(q > 0)) return setErreur('Indiquez la quantité.');
+    if (!(p >= 0)) return setErreur('Prix invalide.');
+    if (!(f >= 0)) return setErreur('Frais invalides.');
+    const dateChangee = date !== t.date;
+    const msg = onEnregistrer({
+      ...t,
+      date,
+      dateApprox: dateChangee ? undefined : t.dateApprox,
+      quantite: q,
+      prix: p,
+      frais: f,
+    });
+    setErreur(msg);
+  };
+
+  const q = num(quantite);
+  const p = num(prix);
+  const f = num(frais) || 0;
+  const total = q > 0 && p >= 0 ? (t.type === 'achat' ? q * p + f : q * p - f) : null;
+
+  return (
+    <form className={`carte-modif ${compact ? 'compact' : ''}`} onSubmit={soumettre}>
+      <div className="carte-modif-titre">
+        <span className={`badge ${t.type}`}>{LIBELLES_TYPE[t.type]}</span> <strong>{t.ticker || t.nom}</strong>
+        {t.dateApprox && <span className="sous"> · date approximative : {t.dateApprox}</span>}
+      </div>
+      <div className="carte-modif-champs">
+        <label>
+          Date
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+        </label>
+        {titre && (
+          <label>
+            Quantité
+            <input inputMode="decimal" value={quantite} onChange={(e) => changerQuantite(e.target.value)} autoFocus={compact} />
+          </label>
+        )}
+        <label>
+          {titre ? 'Prix unitaire (€)' : 'Montant (€)'}
+          <input inputMode="decimal" value={prix} onChange={(e) => setPrix(e.target.value)} />
+        </label>
+        {titre && (
+          <label>
+            Frais (€)
+            <input
+              inputMode="decimal"
+              value={frais}
+              onChange={(e) => {
+                setFrais(e.target.value);
+                setFraisTouches(true);
+              }}
+            />
+          </label>
+        )}
+      </div>
+      {titre && total != null && (
+        <p className="sous">
+          {t.type === 'achat' ? 'Coût total' : 'Montant encaissé'} : {euros(total)}
+        </p>
+      )}
+      <div className="boutons">
+        <button type="submit" className="principal">Enregistrer</button>
+        {onAnnuler && <button type="button" onClick={onAnnuler}>Annuler</button>}
+      </div>
+      {erreur && <p className="erreur" role="alert">{erreur}</p>}
+    </form>
+  );
+}

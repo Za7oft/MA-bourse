@@ -1,22 +1,15 @@
-import { useState } from 'react';
-import type { Compte, Transaction } from '../types';
+import { Fragment, useState } from 'react';
+import { aCompleter, type Compte, type Transaction } from '../types';
 import { euros, nombre } from '../format';
+import { LIBELLES_TYPE as LIBELLES, ModifierOperation } from './ModifierOperation';
 
 interface Props {
   transactions: Transaction[];
   comptes: Compte[];
   afficherCompte: boolean;
   onSupprimer: (id: string) => void;
+  onModifier: (t: Transaction) => string | null;
 }
-
-const LIBELLES: Record<Transaction['type'], string> = {
-  achat: 'Achat',
-  vente: 'Vente',
-  dividende: 'Dividende',
-  versement: 'Versement',
-  retrait: 'Retrait',
-  frais_compte: 'Frais de compte',
-};
 
 /** Effet de l'opération sur l'argent du compte : positif quand de l'argent entre. */
 function montantNet(t: Transaction): number {
@@ -35,8 +28,9 @@ function montantNet(t: Transaction): number {
   }
 }
 
-export function Historique({ transactions, comptes, afficherCompte, onSupprimer }: Props) {
+export function Historique({ transactions, comptes, afficherCompte, onSupprimer, onModifier }: Props) {
   const [filtre, setFiltre] = useState('');
+  const [edition, setEdition] = useState<string | null>(null);
   const nomCompte = (id: string) => comptes.find((c) => c.id === id)?.nom ?? '?';
   const liste = transactions
     .filter((t) => !filtre || `${t.ticker} ${t.nom} ${t.isin ?? ''}`.toLowerCase().includes(filtre.toLowerCase()))
@@ -67,18 +61,25 @@ export function Historique({ transactions, comptes, afficherCompte, onSupprimer 
           </thead>
           <tbody>
             {liste.map((t) => {
-              const total = montantNet(t);
+              const total = montantNet(t) || 0; // évite « -0,00 € »
+              const colonnes = afficherCompte ? 9 : 8;
               return (
-                <tr key={t.id}>
-                  <td>{new Date(t.date + 'T00:00:00').toLocaleDateString('fr-FR')}</td>
+                <Fragment key={t.id}>
+                <tr className={aCompleter(t) ? 'incomplete' : ''}>
+                  <td>{t.dateApprox ? <span title="Date approximative">≈ {t.dateApprox}</span> : new Date(t.date + 'T00:00:00').toLocaleDateString('fr-FR')}</td>
                   <td><span className={`badge ${t.type}`}>{LIBELLES[t.type]}</span></td>
                   {afficherCompte && <td>{nomCompte(t.compteId)}</td>}
                   <td>{t.ticker || <span className="sous">{t.nom || '—'}</span>}</td>
-                  <td className="num">{t.type === 'achat' || t.type === 'vente' ? nombre(t.quantite) : '—'}</td>
+                  <td className="num">
+                    {t.type === 'achat' || t.type === 'vente' ? (aCompleter(t) ? <span className="neg">à saisir</span> : nombre(t.quantite)) : '—'}
+                  </td>
                   <td className="num">{euros(t.prix)}</td>
                   <td className="num">{t.frais ? euros(t.frais) : '—'}</td>
                   <td className={`num ${total >= 0 ? 'pos' : ''}`}>{euros(total)}</td>
-                  <td>
+                  <td className="actions-ligne">
+                    <button className="lien" onClick={() => setEdition(edition === t.id ? null : t.id)}>
+                      Modifier
+                    </button>
                     <button
                       className="lien"
                       onClick={() => confirm('Supprimer cette opération ?') && onSupprimer(t.id)}
@@ -88,6 +89,22 @@ export function Historique({ transactions, comptes, afficherCompte, onSupprimer 
                     </button>
                   </td>
                 </tr>
+                {edition === t.id && (
+                  <tr>
+                    <td colSpan={colonnes}>
+                      <ModifierOperation
+                        transaction={t}
+                        onEnregistrer={(m) => {
+                          const msg = onModifier(m);
+                          if (!msg) setEdition(null);
+                          return msg;
+                        }}
+                        onAnnuler={() => setEdition(null)}
+                      />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               );
             })}
           </tbody>

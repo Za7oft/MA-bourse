@@ -149,3 +149,17 @@ input[aria-invalid='true'] { border-color: var(--neg); }
 .zone-danger summary { cursor: pointer; color: var(--doux); }
 .zone-danger p { color: var(--doux); }
 button.danger { color: var(--neg); border-color: var(--neg); }
+
+/* ---------- Modifier / À compléter ---------- */
+.a-completer { border-color: #f0d78a; }
+.a-completer p { margin: 0 0 12px; }
+.badge-compte { background: var(--neg); color: #fff; border-radius: 99px; padding: 1px 9px; font-size: .8rem; font-weight: 600; }
+.liste-modif { display: grid; gap: 10px; margin-bottom: 10px; }
+.carte-modif { border: 1px solid var(--bord); border-radius: 10px; padding: 12px; display: grid; gap: 10px; background: var(--carte); }
+.carte-modif p { margin: 0; }
+.carte-modif-champs { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.carte-modif-champs label { display: grid; gap: 4px; font-size: .85rem; color: var(--doux); }
+.carte-modif-champs input { color: var(--texte); width: 100%; min-width: 0; }
+tr.incomplete td { background: color-mix(in srgb, #f0d78a 18%, transparent); }
+.actions-ligne { white-space: nowrap; }
+.carte-modif.compact .carte-modif-champs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
