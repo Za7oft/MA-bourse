@@ -1,0 +1,79 @@
+# Ma Bourse — consignes et feuille de route
+
+Application de suivi d'un portefeuille boursier (PEA, compte-titres), utilisée surtout sur un téléphone Android.
+
+## Façon de travailler
+
+- L'utilisatrice n'est pas développeuse : tout expliquer en français, sans jargon.
+- Poser les questions **avant** de coder chaque étape ; ne rien supposer sur ses choix.
+- Avancer étape par étape, dans l'ordre ci-dessous, et montrer le résultat (en ligne, testable sur le téléphone) après chaque étape.
+- Cocher l'étape dans ce fichier quand elle est terminée et validée.
+
+## Confidentialité
+
+- Le courtier est désigné par « ZA » : ne jamais chercher, deviner ni écrire son vrai nom. Ses tarifs sont saisis par l'utilisatrice.
+- Aucune donnée personnelle dans le code ni dans l'historique : commits signés `Za7oft <350351265+Za7oft@users.noreply.github.com>`.
+- Les données du portefeuille restent sur l'appareil ; rien n'est envoyé à un serveur, sauf les codes des actions pour récupérer les cours (étape 5).
+
+## Étapes
+
+- [ ] **0. Mise en ligne**
+  - Mettre l'application en ligne et la rendre installable sur l'écran d'accueil d'un téléphone Android, pour tester chaque étape dessus.
+  - Données privées : expliquer où elles sont enregistrées et comment les sauvegarder.
+
+- [ ] **1. Comptes PEA et CTO**
+  - Chaque opération (achat, vente, dividende, frais) est rattachée à un compte : PEA ou compte-titres (CTO). Plusieurs comptes possibles.
+  - Pour un PEA, saisir sa date d'ouverture (la règle des 5 ans change l'impôt).
+  - Prévenir si l'on ajoute dans un PEA une action qui n'y est pas autorisée (par exemple une action américaine).
+  - Saisir les frais du compte lui-même : droits de garde, frais de tenue de compte, etc.
+
+- [ ] **2. Lignes d'achat et de vente par action**
+  - Pour une même action, voir chaque ligne d'achat (date, quantité, prix, frais) et chaque ligne de vente.
+  - À la vente, choisir à quelle(s) ligne(s) d'achat elle correspond (une partie d'une ligne, ou plusieurs lignes).
+  - Pour chaque vente, afficher la plus-value de deux façons : par rapport à la ligne d'achat choisie ET par rapport au PRU.
+    Exemple : achat de 10 à 100 €, puis 10 à 140 € (PRU = 120 €). Vente de 10 à 150 € : +500 € par rapport à la 1re ligne, +100 € par rapport à la 2e, +300 € par rapport au PRU.
+  - Indiquer que le calcul fiscal officiel (compte-titres) se fait au PRU.
+
+- [ ] **3. Frais**
+  - Saisir les frais réels de chaque opération (ceux de l'avis d'opéré).
+  - Proposer des frais par défaut selon la place de cotation (Euronext Paris, Nasdaq, NYSE…), réglables dans les paramètres : part fixe, pourcentage, minimum, frais de change, taxe sur les transactions financières pour les actions françaises concernées.
+  - Tous les calculs (PRU, plus-values, simulations, performance) tiennent compte des frais.
+
+- [ ] **4. Devises**
+  - Une action peut être en dollars ou dans une autre devise : saisir le prix dans sa devise et le taux de change du jour de l'achat (ou le montant réellement débité en euros).
+  - Afficher partout le prix et la valeur dans la devise ET en euros, au taux du jour.
+  - Séparer, si possible, la part du gain due à l'action et la part due à la variation de la devise.
+
+- [ ] **5. Cours automatiques**
+  - Récupérer automatiquement le cours de chaque action et les taux de change, sans saisie à la main.
+  - Chercher une action par son nom ou son code ISIN.
+  - Proposer un service gratuit et fiable, dire s'il faut créer un compte ou une clé, et guider pas à pas.
+  - Afficher l'heure du dernier cours et s'il est différé.
+
+- [ ] **6. Simulateur de vente**
+  - Pour une action, choisir un objectif : récupérer X % de la mise de départ (100 % = toute la mise), et un prix de vente (cours actuel ou prix tapé).
+  - Indiquer combien d'actions vendre (arrondi à l'action entière supérieure), le montant net encaissé après frais, combien d'actions il reste et ce qu'elles ont coûté au final.
+    Exemple : 20 actions achetées à 100 € (2 000 €), cours à 160 €. Pour récupérer 100 % de la mise, il faut en vendre 13 (12 ne suffisent pas). Il en reste 7.
+  - Calcul inverse : à quel cours vendre N actions pour récupérer X % ?
+  - Petit tableau : « si l'action monte de +10 %, +20 %, +50 %, +100 %, combien en vendre pour récupérer X % ».
+  - En option : estimer l'impôt avec le taux du compte (PEA ou CTO).
+
+- [ ] **7. Performance et impôts**
+  - Performance par compte (PEA, CTO) et pour l'ensemble, en € et en %.
+  - Interrupteurs pour inclure ou exclure : les dividendes ; les frais (frais d'ordre, de change, de compte) ; les impôts.
+  - Séparer ce qui est encaissé (ventes faites, dividendes reçus) de ce qui est latent (actions encore détenues).
+  - Expliquer en mots simples comment la performance est calculée.
+  - Impôts, avec des taux réglables dans les paramètres :
+    - CTO : flat tax sur plus-values et dividendes, 31,4 % par défaut (12,8 % d'impôt + 18,6 % de prélèvements sociaux) ; autre taux possible si barème progressif.
+    - PEA : rien d'imposé tant que l'argent reste dans le plan. Afficher l'impôt « si je retirais aujourd'hui » : avant 5 ans, flat tax complète ; après 5 ans, seulement les prélèvements sociaux (18,6 % par défaut).
+    - Dividendes étrangers : saisir la retenue à la source prélevée par le pays d'origine.
+  - Indiquer à l'écran que ce sont des estimations, pas un calcul fiscal officiel.
+
+- [ ] **8. Affichage sur téléphone**
+  - Pensé d'abord pour le téléphone : écran d'accueil avec le total du portefeuille et le détail par compte, puis une carte par action (cours, valeur en euros, plus-value en € et en %, en vert ou rouge).
+  - Toucher une action pour voir ses lignes d'achat, ses lignes de vente et le simulateur.
+
+## Décisions prises
+
+- Code en React + TypeScript (Vite). Calculs dans `src/portfolio.ts`, testés avec `npm test`.
+- Compte GitHub renommé `Za7oft` (pseudo sans nom réel). Mise en ligne prévue avec GitHub Pages : `za7oft.github.io/MA-bourse` (le dépôt doit devenir public ; il ne contient aucune donnée personnelle).
