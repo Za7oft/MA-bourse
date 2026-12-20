@@ -57,6 +57,7 @@ Application de suivi d'un portefeuille boursier (PEA, compte-titres), utilisée 
   - Calcul inverse : à quel cours vendre N actions pour récupérer X % ?
   - Petit tableau : « si l'action monte de +10 %, +20 %, +50 %, +100 %, combien en vendre pour récupérer X % ».
   - En option : estimer l'impôt avec le taux du compte (PEA ou CTO).
+  - Demande ajoutée le 20/12/2026 : plusieurs lignes de simulation côte à côte (au moins 3) pour une même action, chacune avec sa quantité et son prix de vente, affichant la plus-value brute et nette. Pouvoir les garder pour « planifier » ses ventes et y revenir.
 
 - [ ] **7. Performance et impôts**
   - Performance par compte (PEA, CTO) et pour l'ensemble, en € et en %.
@@ -72,6 +73,11 @@ Application de suivi d'un portefeuille boursier (PEA, compte-titres), utilisée 
 - [ ] **8. Affichage sur téléphone**
   - Pensé d'abord pour le téléphone : écran d'accueil avec le total du portefeuille et le détail par compte, puis une carte par action (cours, valeur en euros, plus-value en € et en %, en vert ou rouge).
   - Toucher une action pour voir ses lignes d'achat, ses lignes de vente et le simulateur.
+
+## Questions en suspens
+
+- Mise en page : l'utilisatrice n'est pas convaincue par la disposition actuelle (boutons, champs) ; à revoir, peut-être avant les autres étapes.
+- Import des données existantes : elle a déjà ses données ailleurs et ne veut pas tout ressaisir. Format à connaître (tableur, fichier du site de ZA, PDF ?). Import fait sur le téléphone, sans que les données passent par Claude.
 
 ## Décisions prises
 
