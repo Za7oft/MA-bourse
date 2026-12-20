@@ -76,4 +76,7 @@ Application de suivi d'un portefeuille boursier (PEA, compte-titres), utilisée 
 ## Décisions prises
 
 - Code en React + TypeScript (Vite). Calculs dans `src/portfolio.ts`, testés avec `npm test`.
-- Compte GitHub renommé `Za7oft` (pseudo sans nom réel). Mise en ligne prévue avec GitHub Pages : `za7oft.github.io/MA-bourse` (le dépôt doit devenir public ; il ne contient aucune donnée personnelle).
+- Téléphone Samsung : tester avec Samsung Internet (navigateur d'origine). Pas de Chrome.
+- Rappel de sauvegarde : bandeau quand des changements ne sont pas sauvegardés depuis 7 jours. La sauvegarde passe par le menu de partage d'Android (Drive, e-mail…), sinon par un téléchargement.
+- Synchronisation entre appareils : mise de côté. L'utilisatrice ne veut pas que Google ait accès à ses données ; à rediscuter plus tard, sans engagement.
+- Compte GitHub renommé `Za7oft` (pseudo sans nom réel). Mise en ligne avec GitHub Pages : `za7oft.github.io/MA-bourse` (dépôt public, accord donné ; il ne contient aucune donnée personnelle). Publication automatique par `.github/workflows/deploy.yml` à chaque envoi sur `main`.

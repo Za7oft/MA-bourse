@@ -18,7 +18,7 @@ Autres commandes : `npm test` (tests des calculs), `npm run build` (version de p
 - **Opérations** : achat, vente (quantité, prix unitaire, frais) et dividende (montant brut, retenues).
 - **PRU** : prix moyen pondéré, frais d'achat inclus (méthode fiscale française). Une vente sort les titres au PRU ; la différence avec le prix de vente net de frais donne la plus-value réalisée.
 - **Cours actuels** : saisis à la main dans le tableau des positions. Une ligne sans cours est comptée à son PRU.
-- **Données** : enregistrées dans le navigateur (localStorage). Le bouton « Sauvegarder (JSON) » télécharge une copie, « Restaurer… » la recharge. « Exporter CSV » sort l'historique pour un tableur.
+- **Données** : enregistrées uniquement sur l'appareil, dans le navigateur. « Sauvegarder » ouvre le menu de partage du téléphone (ou télécharge le fichier sur ordinateur), « Restaurer » recharge une sauvegarde, « Exporter pour tableur » sort l'historique. Un rappel s'affiche après 7 jours de changements non sauvegardés.
 
 ## Organisation du code
 

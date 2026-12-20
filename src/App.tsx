@@ -1,6 +1,15 @@
 import { useMemo, useRef } from 'react';
 import { calculerPositions, calculerResume } from './portfolio';
-import { telecharger, transactionsEnCsv, useDonnees, valider } from './storage';
+import {
+  JOURS_AVANT_RAPPEL,
+  noterSauvegarde,
+  partagerOuTelecharger,
+  rappelNecessaire,
+  transactionsEnCsv,
+  useDonnees,
+  useEtatSauvegarde,
+  valider,
+} from './storage';
 import type { Position, Transaction } from './types';
 import { Resume } from './components/Resume';
 import { Positions } from './components/Positions';
@@ -10,6 +19,7 @@ import { Historique } from './components/Historique';
 
 export default function App() {
   const [donnees, setDonnees] = useDonnees();
+  const etatSauvegarde = useEtatSauvegarde();
   const fichier = useRef<HTMLInputElement>(null);
 
   const { positions, erreur } = useMemo(() => {
@@ -46,7 +56,11 @@ export default function App() {
   const importer = async (f: File) => {
     try {
       const d = valider(JSON.parse(await f.text()));
-      if (confirm(`Remplacer vos données par ${d.transactions.length} opérations importées ?`)) setDonnees(d);
+      if (confirm(`Remplacer vos données par les ${d.transactions.length} opérations de ce fichier ?`)) {
+        setDonnees(d);
+        // Les données restaurées sont déjà dans un fichier de sauvegarde.
+        setTimeout(noterSauvegarde, 0);
+      }
     } catch (e) {
       alert((e as Error).message);
     }
@@ -54,25 +68,36 @@ export default function App() {
 
   const date = new Date().toISOString().slice(0, 10);
 
+  const sauvegarder = async () => {
+    const ok = await partagerOuTelecharger(
+      `ma-bourse-sauvegarde-${date}.json`,
+      JSON.stringify(donnees, null, 2),
+      'application/json',
+    );
+    if (ok) noterSauvegarde();
+  };
+
   return (
     <main>
       <header>
         <h1>Ma Bourse</h1>
         <div className="actions">
-          <button onClick={() => telecharger(`ma-bourse-${date}.json`, JSON.stringify(donnees, null, 2), 'application/json')}>
-            Sauvegarder (JSON)
+          <button onClick={sauvegarder} disabled={donnees.transactions.length === 0}>
+            Sauvegarder
           </button>
-          <button onClick={() => fichier.current?.click()}>Restaurer…</button>
+          <button onClick={() => fichier.current?.click()}>Restaurer</button>
           <button
-            onClick={() => telecharger(`operations-${date}.csv`, transactionsEnCsv(donnees.transactions), 'text/csv')}
+            onClick={() =>
+              partagerOuTelecharger(`ma-bourse-operations-${date}.csv`, transactionsEnCsv(donnees.transactions), 'text/csv')
+            }
             disabled={donnees.transactions.length === 0}
           >
-            Exporter CSV
+            Exporter pour tableur
           </button>
           <input
             ref={fichier}
             type="file"
-            accept="application/json,.json"
+            accept=".json,application/json"
             hidden
             onChange={(e) => {
               const f = e.target.files?.[0];
@@ -82,6 +107,15 @@ export default function App() {
           />
         </div>
       </header>
+
+      {rappelNecessaire(etatSauvegarde) && (
+        <div className="rappel" role="status">
+          <span>
+            Vos derniers changements ne sont pas sauvegardés depuis plus de {JOURS_AVANT_RAPPEL} jours.
+          </span>
+          <button className="principal" onClick={sauvegarder}>Sauvegarder maintenant</button>
+        </div>
+      )}
 
       {erreur && <p className="erreur" role="alert">Incohérence dans l’historique : {erreur}</p>}
 
@@ -93,7 +127,12 @@ export default function App() {
       <FormulaireTransaction onAjout={ajouter} tickersConnus={tickersConnus} />
       <Historique transactions={donnees.transactions} onSupprimer={supprimer} />
 
-      <footer>Vos données restent dans ce navigateur. Pensez à sauvegarder régulièrement le fichier JSON.</footer>
+      <footer>
+        Vos données restent uniquement sur cet appareil.{' '}
+        {etatSauvegarde.derniere
+          ? `Dernière sauvegarde : ${new Date(etatSauvegarde.derniere).toLocaleDateString('fr-FR')}.`
+          : 'Aucune sauvegarde faite pour l’instant.'}
+      </footer>
     </main>
   );
 }
