@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react';
-import { aCompleter, type Compte, type Transaction } from '../types';
+import { aCompleter, trierOperations, type Compte, type Tri, type Transaction } from '../types';
+import { ChoixTri } from './ChoixTri';
 import { euros, nombre } from '../format';
 import { LIBELLES_TYPE as LIBELLES, ModifierOperation } from './ModifierOperation';
 
@@ -31,10 +32,14 @@ function montantNet(t: Transaction): number {
 export function Historique({ transactions, comptes, afficherCompte, onSupprimer, onModifier }: Props) {
   const [filtre, setFiltre] = useState('');
   const [edition, setEdition] = useState<string | null>(null);
+  const [tri, setTri] = useState<Tri>('date');
+  const avecTableau = transactions.some((t) => t.ordre != null);
   const nomCompte = (id: string) => comptes.find((c) => c.id === id)?.nom ?? '?';
-  const liste = transactions
-    .filter((t) => !filtre || `${t.ticker} ${t.nom} ${t.isin ?? ''}`.toLowerCase().includes(filtre.toLowerCase()))
-    .sort((a, b) => b.date.localeCompare(a.date));
+  const liste = trierOperations(
+    transactions.filter((t) => !filtre || `${t.ticker} ${t.nom} ${t.isin ?? ''}`.toLowerCase().includes(filtre.toLowerCase())),
+    tri,
+    true,
+  );
 
   if (transactions.length === 0) return null;
 
@@ -42,7 +47,10 @@ export function Historique({ transactions, comptes, afficherCompte, onSupprimer,
     <section>
       <div className="entete-section">
         <h2>Historique</h2>
-        <input className="filtre" placeholder="Filtrer…" value={filtre} onChange={(e) => setFiltre(e.target.value)} />
+        <div className="outils-historique">
+          <ChoixTri tri={tri} onChange={setTri} avecTableau={avecTableau} />
+          <input className="filtre" placeholder="Filtrer…" value={filtre} onChange={(e) => setFiltre(e.target.value)} />
+        </div>
       </div>
       <div className="table-scroll">
         <table>

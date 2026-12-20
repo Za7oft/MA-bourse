@@ -56,3 +56,16 @@ describe('anciennes sauvegardes', () => {
     expect(() => valider({ hello: 1 })).toThrow(/pas une sauvegarde/);
   });
 });
+
+describe('tri des opérations', () => {
+  const op = (id: string, ticker: string, date: string, ordre?: number): Transaction => ({
+    id, compteId: 'c', date, type: 'achat', ticker, nom: '', quantite: 0, prix: 1, frais: 0, ordre,
+  });
+  const liste = [op('a', 'TTE', '2026-05-01', 2), op('b', 'AI', '2020-01-01', 1), op('c', 'BNP', '2026-01-01'), op('d', 'TTE', '2017-01-01', 0)];
+  it('garde l’ordre du tableau, puis les opérations ajoutées à la main', async () => {
+    const { trierOperations } = await import('./types');
+    expect(trierOperations(liste, 'tableau').map((t) => t.id)).toEqual(['d', 'b', 'a', 'c']);
+    expect(trierOperations(liste, 'action').map((t) => t.id)).toEqual(['b', 'c', 'd', 'a']);
+    expect(trierOperations(liste, 'date', true).map((t) => t.id)).toEqual(['a', 'c', 'b', 'd']);
+  });
+});

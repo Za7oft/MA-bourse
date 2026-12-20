@@ -163,3 +163,6 @@ button.danger { color: var(--neg); border-color: var(--neg); }
 tr.incomplete td { background: color-mix(in srgb, #f0d78a 18%, transparent); }
 .actions-ligne { white-space: nowrap; }
 .carte-modif.compact .carte-modif-champs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.choix-tri { display: flex; align-items: center; gap: 8px; color: var(--doux); font-size: .88rem; }
+.choix-tri select { width: auto; }
+.outils-historique { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

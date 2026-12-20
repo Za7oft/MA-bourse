@@ -34,6 +34,24 @@ export interface Transaction {
   dateApprox?: string;
   /** Frais par action, connus avant la quantité (import d'un tableau) : servent à proposer les frais. */
   fraisUnitaire?: number;
+  /** Position de la ligne dans le tableau d'origine (import), pour l'afficher dans le même ordre. */
+  ordre?: number;
+}
+
+export type Tri = 'tableau' | 'action' | 'date';
+
+/** Trie des opérations : ordre du tableau d'origine, par action, ou par date (plus récentes d'abord si demandé). */
+export function trierOperations(liste: Transaction[], tri: Tri, recentesDabord = false): Transaction[] {
+  const parDate = (a: Transaction, b: Transaction) => (recentesDabord ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date));
+  const copie = [...liste];
+  if (tri === 'tableau') {
+    // Les opérations ajoutées à la main (sans place dans le tableau) viennent après, par date.
+    return copie.sort((a, b) => (a.ordre ?? Infinity) - (b.ordre ?? Infinity) || parDate(a, b));
+  }
+  if (tri === 'action') {
+    return copie.sort((a, b) => (a.ticker || '~').localeCompare(b.ticker || '~') || a.date.localeCompare(b.date));
+  }
+  return copie.sort(parDate);
 }
 
 /** Achat ou vente dont la quantité reste à saisir. */
