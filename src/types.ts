@@ -4,7 +4,7 @@ export interface Compte {
   id: string;
   nom: string;
   type: TypeCompte;
-  /** Date d'ouverture (AAAA-MM-JJ), surtout utile pour un PEA (règle des 5 ans). */
+  /** Date d'ouverture (AAAA-MM-JJ) : sert au PEA (règle des 5 ans), simple information pour un CTO. */
   dateOuverture?: string;
 }
 

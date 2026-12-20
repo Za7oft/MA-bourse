@@ -60,6 +60,7 @@ export function Comptes({ comptes, transactions, onEnregistrer, onSupprimer, onT
                 </div>
               </div>
               {c.type === 'PEA' && <InfosPea compte={c} transactions={transactions} />}
+              {c.type === 'CTO' && c.dateOuverture && <p className="infos-pea">Ouvert le {dateFr(c.dateOuverture)}</p>}
             </li>
           ),
         )}
@@ -153,7 +154,7 @@ function FormulaireCompte({
       ...initial,
       nom: nom.trim(),
       type,
-      dateOuverture: type === 'PEA' && dateOuverture ? dateOuverture : undefined,
+      dateOuverture: dateOuverture || undefined,
     });
   };
 
@@ -170,12 +171,10 @@ function FormulaireCompte({
         Nom du compte
         <input value={nom} onChange={(e) => setNom(e.target.value)} placeholder={type === 'PEA' ? 'ex. PEA ZA' : 'ex. CTO ZA'} />
       </label>
-      {type === 'PEA' && (
-        <label>
-          Date d’ouverture
-          <input type="date" value={dateOuverture} onChange={(e) => setDateOuverture(e.target.value)} />
-        </label>
-      )}
+      <label>
+        Date d’ouverture {type === 'CTO' && <span className="sous">(facultatif)</span>}
+        <input type="date" value={dateOuverture} onChange={(e) => setDateOuverture(e.target.value)} />
+      </label>
       <div className="boutons">
         <button type="submit" className="principal">Enregistrer</button>
         {onAnnuler && <button type="button" onClick={onAnnuler}>Annuler</button>}
