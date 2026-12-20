@@ -70,9 +70,10 @@ export default function App() {
 
   const sauvegarder = async () => {
     const ok = await partagerOuTelecharger(
-      `ma-bourse-sauvegarde-${date}.json`,
+      // Format texte : c'est le seul que les téléphones Android acceptent de partager.
+      `ma-bourse-sauvegarde-${date}.txt`,
       JSON.stringify(donnees, null, 2),
-      'application/json',
+      'text/plain',
     );
     if (ok) noterSauvegarde();
   };
@@ -97,7 +98,7 @@ export default function App() {
           <input
             ref={fichier}
             type="file"
-            accept=".json,application/json"
+            accept=".txt,.json,text/plain,application/json"
             hidden
             onChange={(e) => {
               const f = e.target.files?.[0];
