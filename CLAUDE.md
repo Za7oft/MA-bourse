@@ -17,7 +17,7 @@ Application de suivi d'un portefeuille boursier (PEA, compte-titres), utilisée 
 
 ## Étapes
 
-- [ ] **0. Mise en ligne**
+- [x] **0. Mise en ligne** — validée le 20/12/2026 sur le Samsung (installation, sauvegarde par partage)
   - Mettre l'application en ligne et la rendre installable sur l'écran d'accueil d'un téléphone Android, pour tester chaque étape dessus.
   - Données privées : expliquer où elles sont enregistrées et comment les sauvegarder.
 
