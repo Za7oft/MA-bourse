@@ -1,6 +1,8 @@
-import type { Cours, Position, Resume, Transaction } from './types';
+import { estOperationTitre, type Cours, type Position, type Resume, type Transaction } from './types';
 
 const EPS = 1e-9;
+
+const dateFr = (iso: string) => iso.split('-').reverse().join('/');
 
 /**
  * Calcule les positions par la méthode du prix moyen pondéré (PRU),
@@ -8,16 +10,20 @@ const EPS = 1e-9;
  * - un achat augmente le coût total (prix × quantité + frais) ;
  * - une vente sort les titres au PRU courant, la plus-value réalisée
  *   vaut (prix de vente × quantité − frais) − PRU × quantité.
+ * Une même action détenue dans deux comptes donne deux positions distinctes,
+ * chacune avec son PRU (c'est ainsi que l'impôt les traite).
  */
 export function calculerPositions(transactions: Transaction[], cours: Cours): Position[] {
-  const tri = [...transactions].sort(
-    (a, b) => a.date.localeCompare(b.date) || ordre(a) - ordre(b),
-  );
-  const parTicker = new Map<string, Position>();
+  const tri = transactions
+    .filter(estOperationTitre)
+    .sort((a, b) => a.date.localeCompare(b.date) || ordre(a) - ordre(b));
+  const parCle = new Map<string, Position>();
 
   for (const t of tri) {
-    const p = parTicker.get(t.ticker) ?? nouvellePosition(t);
+    const cle = `${t.compteId}|${t.ticker}`;
+    const p = parCle.get(cle) ?? nouvellePosition(t);
     if (t.nom) p.nom = t.nom;
+    if (t.isin) p.isin = t.isin;
 
     if (t.type === 'achat') {
       p.investi += t.quantite * t.prix + t.frais;
@@ -25,7 +31,7 @@ export function calculerPositions(transactions: Transaction[], cours: Cours): Po
     } else if (t.type === 'vente') {
       if (t.quantite > p.quantite + EPS) {
         throw new Error(
-          `Vente de ${t.quantite} ${t.ticker} le ${t.date} : seulement ${p.quantite} en portefeuille.`,
+          `Vente de ${t.quantite} ${t.ticker} le ${dateFr(t.date)} : seulement ${p.quantite} sur ce compte à cette date.`,
         );
       }
       const pru = p.quantite > 0 ? p.investi / p.quantite : 0;
@@ -40,10 +46,10 @@ export function calculerPositions(transactions: Transaction[], cours: Cours): Po
     } else {
       p.dividendes += t.prix - t.frais;
     }
-    parTicker.set(t.ticker, p);
+    parCle.set(cle, p);
   }
 
-  return [...parTicker.values()].map((p) => {
+  return [...parCle.values()].map((p) => {
     const pru = p.quantite > 0 ? p.investi / p.quantite : 0;
     const c = cours[p.ticker];
     const coursActuel = c != null && Number.isFinite(c) ? c : null;
@@ -69,13 +75,21 @@ export function calculerResume(positions: Position[], transactions: Transaction[
     plusValueLatente: somme(ouvertes.map((p) => p.plusValueLatente ?? 0)),
     plusValueRealisee: somme(positions.map((p) => p.plusValueRealisee)),
     dividendes: somme(positions.map((p) => p.dividendes)),
-    fraisTotaux: somme(transactions.filter((t) => t.type !== 'dividende').map((t) => t.frais)),
+    fraisOperations: somme(transactions.filter((t) => t.type === 'achat' || t.type === 'vente').map((t) => t.frais)),
+    fraisCompte: montants(transactions, 'frais_compte'),
+    versements: montants(transactions, 'versement'),
+    retraits: montants(transactions, 'retrait'),
     coursManquants: ouvertes.filter((p) => p.coursActuel == null).map((p) => p.ticker),
   };
 }
 
+function montants(transactions: Transaction[], type: Transaction['type']): number {
+  return somme(transactions.filter((t) => t.type === type).map((t) => t.prix));
+}
+
 function nouvellePosition(t: Transaction): Position {
   return {
+    compteId: t.compteId,
     ticker: t.ticker,
     nom: t.nom,
     quantite: 0,

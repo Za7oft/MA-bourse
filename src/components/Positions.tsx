@@ -1,13 +1,17 @@
 import { useState } from 'react';
-import type { Position } from '../types';
+import type { Compte, Position } from '../types';
+import { avisEligibilitePea } from '../comptes';
 import { euros, nombre, pourcent, signe } from '../format';
 
 interface Props {
   positions: Position[];
+  comptes: Compte[];
+  afficherCompte: boolean;
   onCours: (ticker: string, cours: number | null) => void;
 }
 
-export function Positions({ positions, onCours }: Props) {
+export function Positions({ positions, comptes, afficherCompte, onCours }: Props) {
+  const compte = (id: string) => comptes.find((c) => c.id === id);
   const [voirSoldees, setVoirSoldees] = useState(false);
   const visibles = positions
     .filter((p) => voirSoldees || p.quantite > 0)
@@ -17,7 +21,7 @@ export function Positions({ positions, onCours }: Props) {
     return (
       <section>
         <h2>Positions</h2>
-        <p className="vide">Aucune position. Ajoutez un premier achat ci-dessous.</p>
+        <p className="vide">Aucune action sur ce compte pour l’instant.</p>
       </section>
     );
   }
@@ -47,10 +51,14 @@ export function Positions({ positions, onCours }: Props) {
           </thead>
           <tbody>
             {visibles.map((p) => (
-              <tr key={p.ticker} className={p.quantite === 0 ? 'soldee' : ''}>
+              <tr key={`${p.compteId}|${p.ticker}`} className={p.quantite === 0 ? 'soldee' : ''}>
                 <td>
                   <strong>{p.ticker}</strong>
+                  {compte(p.compteId)?.type === 'PEA' && avisEligibilitePea(p.isin).niveau === 'alerte' && (
+                    <span className="alerte-pea-icone" title="Cette valeur n’est en principe pas autorisée dans un PEA"> ⚠️</span>
+                  )}
                   {p.nom && <div className="sous">{p.nom}</div>}
+                  {afficherCompte && <div className="sous">{compte(p.compteId)?.nom}</div>}
                 </td>
                 <td className="num">{nombre(p.quantite)}</td>
                 <td className="num">{p.quantite > 0 ? euros(p.pru) : '—'}</td>

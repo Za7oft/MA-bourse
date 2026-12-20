@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Cours, Transaction } from './types';
+import type { Compte, Cours, Transaction } from './types';
 
 export interface Donnees {
-  version: 1;
+  version: 2;
+  comptes: Compte[];
   transactions: Transaction[];
   cours: Cours;
 }
 
+/** Les données restent sous cette clé quelle que soit leur version (la conversion se fait à la lecture). */
 const CLE = 'ma-bourse:v1';
+
+export const donneesVides = (): Donnees => ({ version: 2, comptes: [], transactions: [], cours: {} });
 
 export function chargerDonnees(): Donnees {
   try {
@@ -16,7 +20,7 @@ export function chargerDonnees(): Donnees {
   } catch {
     /* données illisibles : on repart à vide */
   }
-  return { version: 1, transactions: [], cours: {} };
+  return donneesVides();
 }
 
 export function useDonnees() {
@@ -88,12 +92,33 @@ export function demanderStockagePersistant() {
   navigator.storage?.persist?.().catch(() => {});
 }
 
+/**
+ * Vérifie un contenu (données enregistrées ou fichier de sauvegarde) et le met au format actuel.
+ * Les sauvegardes d'avant les comptes (version 1) sont rattachées à un compte « Compte principal ».
+ */
 export function valider(x: unknown): Donnees {
-  const d = x as Partial<Donnees>;
+  const d = x as { transactions?: unknown; cours?: unknown; comptes?: unknown };
   if (!d || !Array.isArray(d.transactions) || typeof d.cours !== 'object' || d.cours === null) {
-    throw new Error('Fichier invalide : il doit contenir « transactions » et « cours ».');
+    throw new Error('Ce fichier n’est pas une sauvegarde de Ma Bourse.');
   }
-  return { version: 1, transactions: d.transactions, cours: d.cours };
+  const transactions = d.transactions as Transaction[];
+  let comptes = Array.isArray(d.comptes) ? (d.comptes as Compte[]) : [];
+  if (comptes.length === 0 && transactions.length > 0) {
+    comptes = [{ id: 'compte-principal', nom: 'Compte principal', type: 'CTO' }];
+  }
+  const parDefaut = comptes[0]?.id ?? '';
+  return {
+    version: 2,
+    comptes,
+    transactions: transactions.map((t) => ({ ...t, compteId: t.compteId || parDefaut })),
+    cours: d.cours as Cours,
+  };
+}
+
+/** Efface toutes les données de l'appareil (portefeuille et suivi des sauvegardes). */
+export function effacerTout() {
+  localStorage.removeItem(CLE);
+  localStorage.removeItem(CLE_SAUVEGARDE);
 }
 
 /**
@@ -125,12 +150,16 @@ export function telecharger(nom: string, contenu: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-export function transactionsEnCsv(txs: Transaction[]): string {
-  const entete = 'date;type;ticker;nom;quantite;prix;frais';
-  const lignes = txs.map((t) =>
-    [t.date, t.type, t.ticker, `"${t.nom.replace(/"/g, '""')}"`, t.quantite, t.prix, t.frais]
-      .map(String)
-      .join(';'),
-  );
+export function transactionsEnCsv(txs: Transaction[], comptes: Compte[]): string {
+  const nomCompte = (id: string) => comptes.find((c) => c.id === id)?.nom ?? '';
+  const texte = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  // Nombres à la française (virgule) pour que le tableur les reconnaisse.
+  const nombre = (n: number) => String(n).replace('.', ',');
+  const entete = 'date;compte;type;code;isin;nom;quantite;prix_ou_montant;frais';
+  const lignes = [...txs]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((t) =>
+      [t.date, texte(nomCompte(t.compteId)), t.type, t.ticker, t.isin ?? '', texte(t.nom), nombre(t.quantite), nombre(t.prix), nombre(t.frais)].join(';'),
+    );
   return [entete, ...lignes].join('\n');
 }

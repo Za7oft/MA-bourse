@@ -114,3 +114,38 @@ footer { color: var(--doux); font-size: .82rem; text-align: center; }
   .entete-section { flex-wrap: wrap; }
   .filtre { width: 100%; }
 }
+
+/* ---------- Comptes (étape 1) ---------- */
+select {
+  font: inherit; color: var(--texte); background: var(--carte);
+  border: 1px solid var(--bord); border-radius: 8px; padding: 7px 10px; width: 100%;
+}
+.onglets { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.onglets button { white-space: nowrap; border-radius: 99px; padding: 7px 16px; }
+.onglets button.actif { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.types { flex-wrap: wrap; }
+.liste-comptes { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; }
+.compte { border: 1px solid var(--bord); border-radius: 10px; padding: 12px; }
+.compte-entete { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.compte-actions { display: flex; gap: 4px; }
+.infos-pea { font-size: .88rem; margin-top: 8px; }
+.infos-pea p { margin: 4px 0; }
+.avertissement-texte { color: var(--doux); }
+.jauge { height: 6px; background: var(--fond); border-radius: 99px; overflow: hidden; margin-top: 6px; }
+.jauge div { height: 100%; background: var(--accent); }
+.badge.PEA { color: var(--pos); background: var(--fond); }
+.badge.CTO { color: var(--accent); background: var(--fond); }
+.badge.versement { color: var(--pos); }
+.badge.retrait, .badge.frais_compte { color: var(--neg); }
+.boutons { display: flex; gap: 8px; }
+.note { grid-column: 1 / -1; margin: 0; color: var(--doux); font-size: .88rem; }
+.alerte-pea {
+  grid-column: 1 / -1; margin: 0; padding: 10px 12px; border-radius: 8px;
+  background: #fff6db; color: #5c4400; border: 1px solid #f0d78a; font-size: .9rem;
+}
+@media (prefers-color-scheme: dark) { .alerte-pea { background: #3a3014; color: #f3dc94; border-color: #6b5a22; } }
+input[aria-invalid='true'] { border-color: var(--neg); }
+.zone-danger { margin-top: 18px; border-top: 1px solid var(--bord); padding-top: 12px; font-size: .9rem; }
+.zone-danger summary { cursor: pointer; color: var(--doux); }
+.zone-danger p { color: var(--doux); }
+button.danger { color: var(--neg); border-color: var(--neg); }
