@@ -3,6 +3,7 @@ import { estOperationTitre, type Compte, type Devise, type Transaction, type Tra
 import { avisEligibilitePea, isinValide, normaliserIsin } from '../comptes';
 import { calculerFrais, placeDuCode, PLACES, TAUX_TTF_DEFAUT, tarifPour, type Parametres, type Place } from '../frais';
 import { dollars, euros, prixEuros, texteTaux } from '../format';
+import { chercherActions, type ResultatRecherche } from '../coursAuto';
 
 /** Pour une action en dollars : ce que l'on recopie de l'avis d'opéré. */
 type SaisieDollar = 'euros' | 'montant' | 'taux';
@@ -22,6 +23,8 @@ interface Props {
   titresConnus: TitreConnu[];
   parametres?: Parametres;
   deviseDe: (ticker: string) => Devise;
+  /** Adresse du relais des cours, pour chercher une action par son nom ou son ISIN. */
+  relais?: string;
 }
 
 const TYPES: { id: TransactionType; libelle: string }[] = [
@@ -36,7 +39,7 @@ const TYPES: { id: TransactionType; libelle: string }[] = [
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
 const num = (s: string) => parseFloat(s.replace(',', '.').replace(/\s/g, ''));
 
-export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titresConnus, parametres, deviseDe }: Props) {
+export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titresConnus, parametres, deviseDe, relais }: Props) {
   const [type, setType] = useState<TransactionType>('achat');
   const [compteId, setCompteId] = useState(compteParDefaut);
   const [date, setDate] = useState(aujourdhui);
@@ -51,6 +54,9 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
   const [placeChoisie, setPlace] = useState<Place | null>(null);
   const [ttfChoisie, setTtf] = useState<boolean | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [recherche, setRecherche] = useState('');
+  const [resultats, setResultats] = useState<ResultatRecherche[] | null>(null);
+  const [etatRecherche, setEtatRecherche] = useState<string | null>(null);
   const [saisieDollar, setSaisieDollar] = useState<SaisieDollar>('euros');
   const [prixDollar, setPrixDollar] = useState('');
   const [montantEuros, setMontantEuros] = useState('');
@@ -96,6 +102,30 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
     setTicker(v);
     const k = titresConnus.find((x) => x.ticker === v.trim().toUpperCase());
     if (k?.isin && !isin) setIsin(k.isin);
+  };
+
+  const chercher = async () => {
+    const q = recherche.trim();
+    if (!relais || !q) return;
+    setEtatRecherche('Recherche…');
+    setResultats(null);
+    try {
+      const r = await chercherActions(relais, q);
+      setResultats(r);
+      setEtatRecherche(r.length === 0 ? 'Aucune action trouvée.' : null);
+    } catch (e) {
+      setEtatRecherche((e as Error).message);
+    }
+  };
+
+  const choisirResultat = (r: ResultatRecherche) => {
+    setTicker(r.code);
+    if (r.nom) setNom(r.nom);
+    const isinTape = normaliserIsin(recherche);
+    if (isinValide(isinTape)) setIsin(isinTape);
+    setPlace(null);
+    setResultats(null);
+    setRecherche('');
   };
 
   const soumettre = (e: FormEvent) => {
@@ -175,6 +205,40 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
           Date
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </label>
+        {titre && relais && (
+          <div className="recherche-action">
+            <label>
+              Chercher une action <span className="sous">(nom ou code ISIN)</span>
+              <input
+                value={recherche}
+                onChange={(e) => setRecherche(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void chercher();
+                  }
+                }}
+                placeholder="ex. Air Liquide, FR0000120073"
+                enterKeyHint="search"
+              />
+            </label>
+            <button type="button" onClick={chercher}>
+              Chercher
+            </button>
+            {etatRecherche && <p className="sous">{etatRecherche}</p>}
+            {resultats && resultats.length > 0 && (
+              <ul className="resultats-recherche">
+                {resultats.map((r) => (
+                  <li key={r.code}>
+                    <button type="button" onClick={() => choisirResultat(r)}>
+                      <strong>{r.code}</strong> {r.nom} <span className="sous">· {r.place}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         {titre && (
           <>
             <label>

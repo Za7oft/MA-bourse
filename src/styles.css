@@ -253,3 +253,18 @@ button.lien { background: none; border: 0; padding: 4px 0; color: var(--accent);
 .saisie-dollar legend { font-size: .85rem; color: var(--doux); padding: 0 4px; }
 .saisie-dollar label.case { display: flex; gap: 8px; align-items: center; }
 .saisie-dollar label.case input { width: auto; }
+
+/* Cours automatiques */
+.maj-cours { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
+.maj-cours .erreur { flex-basis: 100%; font-size: .85rem; }
+.cours-auto { display: grid; gap: 10px; margin-top: 8px; }
+.cours-auto label { display: grid; gap: 4px; }
+.cours-auto input { width: 100%; min-width: 0; }
+.guide { margin: 8px 0; padding-left: 20px; display: grid; gap: 6px; }
+.origine-cours { font-size: .72rem; }
+.recherche-action { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: end; }
+.recherche-action > p, .recherche-action > ul { grid-column: 1 / -1; margin: 0; }
+.resultats-recherche { list-style: none; padding: 0; display: grid; gap: 4px; }
+.resultats-recherche button { width: 100%; text-align: left; font-weight: 400; }
+.table-positions tr.ligne-action td { white-space: normal; }
+.resume-action-chiffres > * { min-width: 0; overflow-wrap: anywhere; }

@@ -27,6 +27,8 @@ export interface Parametres {
   tarifs: Record<string, Partial<Record<Place, Tarif>>>;
   /** Taxe sur les transactions financières, en % du montant acheté. */
   tauxTTF: number;
+  /** Adresse du relais des cours automatiques (ex. https://ma-bourse.vercel.app). */
+  relais?: string;
 }
 
 export const TAUX_TTF_DEFAUT = 0.4;

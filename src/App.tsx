@@ -14,6 +14,7 @@ import {
 } from './storage';
 import type { Compte, Devise, Position, Transaction } from './types';
 import { tauxDuJourDe, useTauxActuel } from './taux';
+import { recupererCours } from './coursAuto';
 import { Resume } from './components/Resume';
 import { Positions } from './components/Positions';
 import { Repartition } from './components/Repartition';
@@ -21,7 +22,8 @@ import { FormulaireTransaction, type TitreConnu } from './components/FormulaireT
 import { Historique } from './components/Historique';
 import { Comptes } from './components/Comptes';
 import { FraisParDefaut } from './components/FraisParDefaut';
-import { calculerFrais, placeDuCode, TAUX_TTF_DEFAUT, tarifPour } from './frais';
+import { CoursAutomatiques } from './components/CoursAutomatiques';
+import { calculerFrais, parametresVides, placeDuCode, TAUX_TTF_DEFAUT, tarifPour } from './frais';
 import { ACompleter } from './components/ACompleter';
 
 const TOUS = 'tous';
@@ -156,8 +158,62 @@ export default function App() {
     const cours = { ...donnees.cours };
     if (c == null) delete cours[ticker];
     else cours[ticker] = c;
-    setDonnees({ ...donnees, cours });
+    // Cours tapé à la main : on oublie l'heure du cours automatique.
+    const infosCours = { ...donnees.infosCours };
+    delete infosCours[ticker];
+    setDonnees({ ...donnees, cours, infosCours });
   };
+
+  // Cours automatiques, par le relais (Yahoo Finance) : à l'ouverture (au plus toutes les 15 min) et sur demande.
+  const relais = donnees.parametres?.relais;
+  const [etatCours, setEtatCours] = useState<{ enCours: boolean; message: string | null; erreurs: Record<string, string> }>({
+    enCours: false,
+    message: null,
+    erreurs: {},
+  });
+  const codesSuivis = [...new Set(positions.filter((p) => p.quantite > 0).map((p) => p.ticker))];
+  const majCoursAuto = async () => {
+    if (!relais || codesSuivis.length === 0) return;
+    setEtatCours({ enCours: true, message: null, erreurs: {} });
+    try {
+      const { cours: recus, erreurs } = await recupererCours(relais, codesSuivis);
+      const monnaies: Record<string, string> = {};
+      for (const [code, c] of Object.entries(recus)) {
+        if (c.devise !== 'EUR' && c.devise !== 'USD') {
+          erreurs[code] = `cotée en ${c.devise}, monnaie pas encore gérée`;
+          delete recus[code];
+        } else monnaies[code] = c.devise;
+      }
+      setDonnees((prec) => {
+        const cours = { ...prec.cours };
+        const infosCours = { ...prec.infosCours };
+        const devises = { ...prec.devises };
+        for (const [code, c] of Object.entries(recus)) {
+          cours[code] = c.prix;
+          infosCours[code] = { heure: c.heure, place: c.place };
+          // La monnaie donnée par Yahoo fait foi, sauf choix fait à la main.
+          if (!prec.devises?.[code]) devises[code] = monnaies[code] as Devise;
+        }
+        return { ...prec, cours, infosCours, devises };
+      });
+      localStorage.setItem('ma-bourse:cours-maj', String(Date.now()));
+      const n = Object.keys(recus).length;
+      setEtatCours({
+        enCours: false,
+        message: `${n} cours mis à jour à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.`,
+        erreurs,
+      });
+    } catch (e) {
+      setEtatCours({ enCours: false, message: (e as Error).message, erreurs: {} });
+    }
+  };
+  const coursLances = useRef(false);
+  useEffect(() => {
+    if (coursLances.current || !relais || codesSuivis.length === 0) return;
+    coursLances.current = true;
+    const derniere = Number(localStorage.getItem('ma-bourse:cours-maj') ?? 0);
+    if (Date.now() - derniere > 15 * 60 * 1000) void majCoursAuto();
+  });
 
   const importer = async (f: File) => {
     try {
@@ -287,6 +343,10 @@ export default function App() {
             onDevise={changerDevise}
             tauxActuel={tauxActuel}
             erreurTaux={erreurTaux}
+            infosCours={donnees.infosCours ?? {}}
+            relaisActif={!!relais}
+            etatCours={etatCours}
+            onMajCours={majCoursAuto}
           />
           <Repartition positions={positionsVues} />
           <FormulaireTransaction
@@ -296,6 +356,7 @@ export default function App() {
             titresConnus={titresConnus}
             parametres={donnees.parametres}
             deviseDe={deviseDe}
+            relais={relais}
           />
           <Historique
             transactions={transactionsVues}
@@ -313,6 +374,13 @@ export default function App() {
         onEnregistrer={enregistrerCompte}
         onSupprimer={supprimerCompte}
         onToutEffacer={toutEffacer}
+      />
+
+      <CoursAutomatiques
+        relais={relais}
+        onChange={(r) =>
+          setDonnees({ ...donnees, parametres: { ...(donnees.parametres ?? parametresVides()), relais: r || undefined } })
+        }
       />
 
       <FraisParDefaut

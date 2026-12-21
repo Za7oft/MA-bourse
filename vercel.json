@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "echo 'Relais des cours : rien à installer'",
+  "buildCommand": "mkdir -p relais && echo 'Relais des cours de Ma Bourse : tout va bien.' > relais/index.html",
+  "outputDirectory": "relais"
+}

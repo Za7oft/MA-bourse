@@ -11,6 +11,15 @@ export interface Donnees {
   parametres?: Parametres;
   /** Monnaie de cotation choisie pour certaines actions (sinon devinée d'après le code). */
   devises?: Record<string, Devise>;
+  /** D'où vient chaque cours : heure du cours et place, s'il a été récupéré automatiquement. */
+  infosCours?: Record<string, InfoCours>;
+}
+
+export interface InfoCours {
+  /** Heure du cours (millisecondes depuis 1970), selon Yahoo Finance. */
+  heure: number | null;
+  /** Place de cotation indiquée par Yahoo (Paris, XETRA, NasdaqGS…). */
+  place: string;
 }
 
 /** Les données restent sous cette clé quelle que soit leur version (la conversion se fait à la lecture). */
@@ -102,7 +111,14 @@ export function demanderStockagePersistant() {
  * Les sauvegardes d'avant les comptes (version 1) sont rattachées à un compte « Compte principal ».
  */
 export function valider(x: unknown): Donnees {
-  const d = x as { transactions?: unknown; cours?: unknown; comptes?: unknown; parametres?: unknown; devises?: unknown };
+  const d = x as {
+    transactions?: unknown;
+    cours?: unknown;
+    comptes?: unknown;
+    parametres?: unknown;
+    devises?: unknown;
+    infosCours?: unknown;
+  };
   if (!d || !Array.isArray(d.transactions) || typeof d.cours !== 'object' || d.cours === null) {
     throw new Error('Ce fichier n’est pas une sauvegarde de Ma Bourse.');
   }
@@ -119,6 +135,7 @@ export function valider(x: unknown): Donnees {
     cours: d.cours as Cours,
     ...(d.parametres && typeof d.parametres === 'object' ? { parametres: d.parametres as Parametres } : {}),
     ...(d.devises && typeof d.devises === 'object' ? { devises: d.devises as Record<string, Devise> } : {}),
+    ...(d.infosCours && typeof d.infosCours === 'object' ? { infosCours: d.infosCours as Record<string, InfoCours> } : {}),
   };
 }
 

@@ -1,6 +1,8 @@
 import { Fragment, useState } from 'react';
 import type { Compte, Devise, Position, Transaction } from '../types';
 import type { TauxDate } from '../taux';
+import type { InfoCours } from '../storage';
+import { expliquerErreur, heureCours } from '../coursAuto';
 import { avisEligibilitePea } from '../comptes';
 import { detailPosition, type DetailPosition, type LigneAchat, type LigneVente } from '../portfolio';
 import { dollars, euros, nombre, pourcent, prixEuros, signe, texteTaux } from '../format';
@@ -16,6 +18,10 @@ interface Props {
   onDevise: (ticker: string, devise: Devise) => void;
   tauxActuel: TauxDate | null;
   erreurTaux: string | null;
+  infosCours: Record<string, InfoCours>;
+  relaisActif: boolean;
+  etatCours: { enCours: boolean; message: string | null; erreurs: Record<string, string> };
+  onMajCours: () => void;
 }
 
 type TriPositions = 'tableau' | 'nom' | 'valeur';
@@ -42,6 +48,10 @@ export function Positions({
   onDevise,
   tauxActuel,
   erreurTaux,
+  infosCours,
+  relaisActif,
+  etatCours,
+  onMajCours,
 }: Props) {
   const compte = (id: string) => comptes.find((c) => c.id === id);
   const [voirSoldees, setVoirSoldees] = useState(false);
@@ -92,6 +102,23 @@ export function Positions({
           Afficher les actions entièrement vendues
         </label>
       </div>
+      {relaisActif && (
+        <div className="maj-cours">
+          <button onClick={onMajCours} disabled={etatCours.enCours}>
+            {etatCours.enCours ? 'Mise à jour…' : 'Mettre à jour les cours'}
+          </button>
+          {etatCours.message && <span className="sous">{etatCours.message}</span>}
+          {Object.keys(etatCours.erreurs).length > 0 && (
+            <p className="erreur">
+              Pas de cours pour :{' '}
+              {Object.entries(etatCours.erreurs)
+                .map(([code, e]) => `${code} (${expliquerErreur(e)})`)
+                .join(', ')}
+              . Vous pouvez taper ces cours à la main.
+            </p>
+          )}
+        </div>
+      )}
       {visibles.some(({ p }) => p.devise === 'USD') && (
         <p className="note taux-jour">
           {tauxActuel
@@ -125,6 +152,7 @@ export function Positions({
                       afficherCompte={afficherCompte}
                       onCours={(c) => onCours(p.ticker, c)}
                       onDevise={(dv) => onDevise(p.ticker, dv)}
+                      info={infosCours[p.ticker]}
                     />
                   </td>
                 </tr>
@@ -194,6 +222,7 @@ function ResumeAction({
   afficherCompte,
   onCours,
   onDevise,
+  info,
 }: {
   p: Position;
   d: DetailPosition;
@@ -201,6 +230,7 @@ function ResumeAction({
   afficherCompte: boolean;
   onCours: (c: number | null) => void;
   onDevise: (d: Devise) => void;
+  info?: InfoCours;
 }) {
   const usd = p.devise === 'USD';
   const pvLignes = d.ventes.reduce((s, v) => s + (v.plusValueLignes ?? 0), 0);
@@ -229,6 +259,14 @@ function ResumeAction({
           <em>Cours{usd ? ' en $' : ''}</em>{' '}
           <ChampCours key={String(p.coursDevise)} valeur={p.coursDevise} onChange={onCours} />
           {usd && p.coursActuel != null && <> = {prixEuros(p.coursActuel)}</>}
+          {p.coursDevise != null && (
+            <span className="sous origine-cours">
+              {' '}
+              {info
+                ? `Yahoo ${info.heure ? heureCours(info.heure) : ''}${/paris|xetra|ger|fra/i.test(info.place) ? ', différé 15 min' : ''}`
+                : 'tapé à la main'}
+            </span>
+          )}
         </label>
         <label>
           <em>Cotée en</em>{' '}
