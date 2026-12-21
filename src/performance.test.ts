@@ -64,3 +64,18 @@ describe('rendement des ventes', () => {
     expect(rendementVentes(t, ['c'], '2025').ventes).toBe(0);
   });
 });
+
+describe('une seule ligne d’achat', () => {
+  it('est choisie d’office pour la vente', async () => {
+    const { detailPosition } = await import('./portfolio');
+    const t = [
+      { id: 'a', compteId: 'c', ticker: 'X', type: 'achat', date: '2026-01-01', quantite: 10, prix: 100, frais: 0 },
+      { id: 'v', compteId: 'c', ticker: 'X', type: 'vente', date: '2026-03-01', quantite: 4, prix: 150, frais: 0 },
+      { id: 'b', compteId: 'c', ticker: 'X', type: 'achat', date: '2026-04-01', quantite: 10, prix: 140, frais: 0 },
+      { id: 'w', compteId: 'c', ticker: 'X', type: 'vente', date: '2026-05-01', quantite: 4, prix: 150, frais: 0 },
+    ] as Transaction[];
+    const d = detailPosition(t, 'c', 'X');
+    expect(d.ventes[0].plusValueLignes).toBe(200);
+    expect(d.ventes[1].plusValueLignes).toBe(null);
+  });
+});

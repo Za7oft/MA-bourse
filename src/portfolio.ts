@@ -263,7 +263,14 @@ export function detailPosition(transactions: Transaction[], compteId: string, ti
       const net = t.quantite * t.prix - t.frais;
       const parts: PartVente[] = [];
       let aRevoir: string | null = null;
-      for (const a of t.affectations ?? []) {
+      // Une seule ligne d'achat encore en portefeuille : elle est choisie d'office.
+      let affectations = t.affectations ?? [];
+      if (!affectations.length) {
+        const restantes = [...achats.values()].filter((l) => l.t.quantite - l.vendues > EPS);
+        if (restantes.length === 1 && restantes[0].t.quantite - restantes[0].vendues >= t.quantite - EPS)
+          affectations = [{ achatId: restantes[0].t.id, quantite: t.quantite }];
+      }
+      for (const a of affectations) {
         const l = achats.get(a.achatId);
         if (!l) {
           aRevoir = 'Une ligne d’achat choisie n’existe plus (ou est datée après la vente).';
