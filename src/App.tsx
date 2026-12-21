@@ -16,9 +16,11 @@ import type { Compte, Position, Transaction } from './types';
 import { Resume } from './components/Resume';
 import { Positions } from './components/Positions';
 import { Repartition } from './components/Repartition';
-import { FormulaireTransaction } from './components/FormulaireTransaction';
+import { FormulaireTransaction, type TitreConnu } from './components/FormulaireTransaction';
 import { Historique } from './components/Historique';
 import { Comptes } from './components/Comptes';
+import { FraisParDefaut } from './components/FraisParDefaut';
+import { calculerFrais, placeDuCode, TAUX_TTF_DEFAUT, tarifPour } from './frais';
 import { ACompleter } from './components/ACompleter';
 
 const TOUS = 'tous';
@@ -47,8 +49,20 @@ export default function App() {
     : donnees.transactions.filter((t) => t.compteId === compteChoisi.id);
   const resume = useMemo(() => calculerResume(positionsVues, transactionsVues), [positionsVues, transactionsVues]);
 
-  // Codes déjà utilisés, pour les proposer dans le formulaire.
-  const titresConnus = [...new Map(positions.map((p) => [p.ticker, { ticker: p.ticker, nom: p.nom, isin: p.isin }])).values()];
+  // Codes déjà utilisés, pour les proposer dans le formulaire (avec la place et la taxe de leur dernier achat).
+  const titresConnus = useMemo(() => {
+    const m = new Map<string, TitreConnu>();
+    for (const t of [...donnees.transactions].sort((a, b) => a.date.localeCompare(b.date))) {
+      if (!t.ticker) continue;
+      const k = m.get(t.ticker) ?? { ticker: t.ticker, nom: t.nom };
+      if (t.nom) k.nom = t.nom;
+      if (t.isin) k.isin = t.isin;
+      if (t.place) k.place = t.place;
+      if (t.type === 'achat' && t.ttf != null) k.ttf = t.ttf;
+      m.set(t.ticker, k);
+    }
+    return [...m.values()];
+  }, [donnees.transactions]);
 
   const ajouter = (t: Transaction): string | null => {
     const transactions = [...donnees.transactions, t];
@@ -206,7 +220,17 @@ export default function App() {
 
       {comptes.length > 0 && (
         <>
-          <ACompleter transactions={transactionsVues} onEnregistrer={modifierLot} />
+          <ACompleter
+            transactions={transactionsVues}
+            onEnregistrer={modifierLot}
+            fraisParDefaut={(t, q) =>
+              calculerFrais(q * t.prix, tarifPour(donnees.parametres, comptes.find((c) => c.id === t.compteId), t.place ?? placeDuCode(t.ticker, t.isin)), {
+                achat: t.type === 'achat',
+                ttf: !!t.ttf,
+                tauxTTF: donnees.parametres?.tauxTTF ?? TAUX_TTF_DEFAUT,
+              }).total
+            }
+          />
           <Resume r={resume} />
           <Positions
             positions={positionsVues}
@@ -222,6 +246,7 @@ export default function App() {
             compteParDefaut={compteChoisi?.id ?? comptes[0].id}
             onAjout={ajouter}
             titresConnus={titresConnus}
+            parametres={donnees.parametres}
           />
           <Historique
             transactions={transactionsVues}
@@ -239,6 +264,12 @@ export default function App() {
         onEnregistrer={enregistrerCompte}
         onSupprimer={supprimerCompte}
         onToutEffacer={toutEffacer}
+      />
+
+      <FraisParDefaut
+        comptes={comptes}
+        parametres={donnees.parametres}
+        onChange={(parametres) => setDonnees({ ...donnees, parametres })}
       />
 
       <footer>

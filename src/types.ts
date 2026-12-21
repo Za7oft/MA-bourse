@@ -36,6 +36,10 @@ export interface Transaction {
   fraisUnitaire?: number;
   /** Position de la ligne dans le tableau d'origine (import), pour l'afficher dans le même ordre. */
   ordre?: number;
+  /** Place de cotation (sert à proposer les frais par défaut). */
+  place?: import('./frais').Place;
+  /** Achat soumis à la taxe sur les transactions financières (comprise dans les frais). */
+  ttf?: boolean;
   /** Pour une vente : les lignes d'achat choisies, et combien d'actions de chacune sont vendues. */
   affectations?: Affectation[];
 }

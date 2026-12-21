@@ -8,6 +8,8 @@ interface Props {
   transactions: Transaction[];
   /** Enregistre un lot d'opérations ; renvoie les erreurs, par identifiant d'opération. */
   onEnregistrer: (ts: Transaction[]) => Record<string, string>;
+  /** Frais calculés d'après les tarifs par défaut, quand le tableau d'origine ne les donne pas. */
+  fraisParDefaut?: (t: Transaction, quantite: number) => number;
 }
 
 interface Saisie {
@@ -25,7 +27,7 @@ const dateFr = (iso: string) => iso.split('-').reverse().join('/');
  * Liste des achats et ventes dont la quantité reste à saisir (par exemple après un import).
  * Chaque ligne est enregistrée dès qu'on la quitte ; les lignes restent à leur place, cochées une fois faites.
  */
-export function ACompleter({ transactions, onEnregistrer }: Props) {
+export function ACompleter({ transactions, onEnregistrer, fraisParDefaut }: Props) {
   const incompletes = transactions.filter(aCompleter);
   const avecTableau = transactions.some((t) => aCompleter(t) && t.ordre != null);
   const [triChoisi, setTri] = useState<Tri | null>(null);
@@ -55,7 +57,10 @@ export function ACompleter({ transactions, onEnregistrer }: Props) {
     if (champ === 'quantite') {
       s.quantite = valeur;
       const q = num(valeur);
-      if (!s.fraisTouches && t.fraisUnitaire != null) s.frais = q > 0 ? texte(arrondi(q * t.fraisUnitaire)) : '';
+      if (!s.fraisTouches) {
+        const f = !(q > 0) ? null : t.fraisUnitaire != null ? arrondi(q * t.fraisUnitaire) : fraisParDefaut?.(t, q) ?? null;
+        s.frais = f != null ? texte(f) : '';
+      }
     } else {
       s.frais = valeur;
       s.fraisTouches = true;

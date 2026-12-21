@@ -1,12 +1,23 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { estOperationTitre, type Compte, type Transaction, type TransactionType } from '../types';
 import { avisEligibilitePea, isinValide, normaliserIsin } from '../comptes';
+import { calculerFrais, placeDuCode, PLACES, TAUX_TTF_DEFAUT, tarifPour, type Parametres, type Place } from '../frais';
+import { euros } from '../format';
+
+export interface TitreConnu {
+  ticker: string;
+  nom: string;
+  isin?: string;
+  place?: Place;
+  ttf?: boolean;
+}
 
 interface Props {
   comptes: Compte[];
   compteParDefaut: string;
   onAjout: (t: Transaction) => string | null; // renvoie un message d'erreur éventuel
-  titresConnus: { ticker: string; nom: string; isin?: string }[];
+  titresConnus: TitreConnu[];
+  parametres?: Parametres;
 }
 
 const TYPES: { id: TransactionType; libelle: string }[] = [
@@ -21,7 +32,7 @@ const TYPES: { id: TransactionType; libelle: string }[] = [
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
 const num = (s: string) => parseFloat(s.replace(',', '.').replace(/\s/g, ''));
 
-export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titresConnus }: Props) {
+export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titresConnus, parametres }: Props) {
   const [type, setType] = useState<TransactionType>('achat');
   const [compteId, setCompteId] = useState(compteParDefaut);
   const [date, setDate] = useState(aujourdhui);
@@ -30,7 +41,11 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
   const [nom, setNom] = useState('');
   const [quantite, setQuantite] = useState('');
   const [prix, setPrix] = useState('');
-  const [frais, setFrais] = useState('0');
+  const [frais, setFrais] = useState('');
+  // Tant que les frais n'ont pas été tapés à la main, ils sont calculés d'après le tarif par défaut.
+  const [fraisTouches, setFraisTouches] = useState(false);
+  const [placeChoisie, setPlace] = useState<Place | null>(null);
+  const [ttfChoisie, setTtf] = useState<boolean | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
   // Quand on choisit un compte en haut de l'écran, le formulaire le suit.
@@ -45,10 +60,20 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
   const isinIncorrect = isinSaisi !== '' && !isinValide(isinSaisi);
   const avisPea = compte?.type === 'PEA' && type === 'achat' ? avisEligibilitePea(isinSaisi || undefined) : null;
 
+  const connu = titresConnus.find((k) => k.ticker === ticker.trim().toUpperCase());
+  const place = placeChoisie ?? connu?.place ?? placeDuCode(ticker, isinSaisi || undefined);
+  const ttf = type === 'achat' && (ttfChoisie ?? connu?.ttf ?? false);
+  const ordre = type === 'achat' || type === 'vente';
+  const tauxTTF = parametres?.tauxTTF ?? TAUX_TTF_DEFAUT;
+  const detailFrais = ordre
+    ? calculerFrais(num(quantite) * num(prix), tarifPour(parametres, compte, place), { achat: type === 'achat', ttf, tauxTTF })
+    : null;
+  const fraisAffiches = ordre && !fraisTouches ? (detailFrais && detailFrais.total > 0 ? String(detailFrais.total).replace('.', ',') : '') : frais;
+
   const choisirTicker = (v: string) => {
     setTicker(v);
-    const connu = titresConnus.find((k) => k.ticker === v.trim().toUpperCase());
-    if (connu?.isin && !isin) setIsin(connu.isin);
+    const k = titresConnus.find((x) => x.ticker === v.trim().toUpperCase());
+    if (k?.isin && !isin) setIsin(k.isin);
   };
 
   const soumettre = (e: FormEvent) => {
@@ -57,7 +82,7 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
     const t = ticker.trim().toUpperCase();
     const q = type === 'achat' || type === 'vente' ? num(quantite) : 0;
     const p = num(prix);
-    const f = !titre || frais.trim() === '' ? 0 : num(frais);
+    const f = !titre || fraisAffiches.trim() === '' ? 0 : num(fraisAffiches);
     if (titre && !t) return setErreur('Indiquez le code de l’action (ex. AI.PA).');
     if ((type === 'achat' || type === 'vente') && !(q > 0)) return setErreur('La quantité doit être positive.');
     if (!(p >= 0) || !Number.isFinite(p)) return setErreur(type === 'achat' || type === 'vente' ? 'Prix invalide.' : 'Montant invalide.');
@@ -76,12 +101,16 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
       quantite: q,
       prix: p,
       frais: f,
+      ...(ordre ? { place, ...(type === 'achat' ? { ttf } : {}) } : {}),
     });
     setErreur(msg);
     if (!msg) {
       setQuantite('');
       setPrix('');
-      setFrais('0');
+      setFrais('');
+      setFraisTouches(false);
+      setPlace(null);
+      setTtf(null);
       if (!titre) setNom('');
     }
   };
@@ -159,11 +188,58 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
           {type === 'achat' || type === 'vente' ? 'Prix unitaire (€)' : type === 'dividende' ? 'Montant brut reçu (€)' : 'Montant (€)'}
           <input inputMode="decimal" value={prix} onChange={(e) => setPrix(e.target.value)} />
         </label>
+        {ordre && (
+          <label>
+            Place de cotation
+            <select value={place} onChange={(e) => setPlace(e.target.value as Place)}>
+              {PLACES.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.libelle}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {type === 'achat' && (
+          <label className="case">
+            <input type="checkbox" checked={ttf} onChange={(e) => setTtf(e.target.checked)} />
+            Soumis à la taxe sur les transactions financières ({String(tauxTTF).replace('.', ',')} %)
+          </label>
+        )}
         {titre && (
           <label>
             {type === 'dividende' ? 'Retenues / impôts (€)' : 'Frais (€)'}
-            <input inputMode="decimal" value={frais} onChange={(e) => setFrais(e.target.value)} />
+            <input
+              inputMode="decimal"
+              value={type === 'dividende' ? frais : fraisAffiches}
+              onChange={(e) => {
+                setFrais(e.target.value);
+                setFraisTouches(true);
+              }}
+            />
           </label>
+        )}
+        {ordre && detailFrais && detailFrais.total > 0 && (
+          <p className="note">
+            {fraisTouches ? 'Frais par défaut : ' : 'Frais calculés : '}
+            {euros(detailFrais.courtage)} de courtage
+            {detailFrais.change > 0 && <>, {euros(detailFrais.change)} de change</>}
+            {detailFrais.ttf > 0 && <>, {euros(detailFrais.ttf)} de taxe</>}.{' '}
+            {fraisTouches ? (
+              <button
+                type="button"
+                className="lien"
+                onClick={() => {
+                  setFraisTouches(false);
+                  setFrais('');
+                }}
+              >
+                Reprendre ce calcul
+              </button>
+            ) : (
+              'Corrigez-les avec ceux de votre avis d’opéré si besoin.'
+            )}
+          </p>
         )}
         {isinIncorrect && <p className="erreur">Ce code ISIN ne semble pas correct (12 caractères, ex. FR0000120073).</p>}
         {avisPea && avisPea.niveau !== 'ok' && (

@@ -229,3 +229,21 @@ button.lien { background: none; border: 0; padding: 4px 0; color: var(--accent);
   .table-positions tr.ligne-action td, .table-positions tr.ligne-choix td { padding: 10px 4px; }
   .resume-action { position: static; max-width: none; }
 }
+
+/* Frais par défaut */
+.tarifs-compte { margin-top: 14px; }
+.tarifs-compte h3 { font-size: 1rem; margin: 0 0 6px; }
+.table-tarifs input { width: 5.5em; text-align: right; }
+.champ-ttf { display: inline-grid; gap: 4px; }
+.champ-ttf input { width: 6em; }
+@media (max-width: 600px) {
+  .table-tarifs thead { display: none; }
+  .table-tarifs, .table-tarifs tbody { display: block; }
+  .table-tarifs tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 6px; padding: 8px 0; border-bottom: 1px solid var(--bord); }
+  .table-tarifs td { display: block; border: 0; padding: 0; text-align: left; }
+  .table-tarifs td:first-child { grid-column: 1 / -1; font-weight: 600; }
+  .table-tarifs td[data-label]::before { content: attr(data-label); display: block; font-size: .7rem; color: var(--doux); }
+  .table-tarifs input { width: 100%; min-width: 0; }
+}
+.formulaire label.case { display: flex; flex-direction: row; gap: 8px; align-items: center; }
+.formulaire label.case input { width: auto; flex: none; }

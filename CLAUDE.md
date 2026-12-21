@@ -21,13 +21,13 @@ Application de suivi d'un portefeuille boursier (PEA, compte-titres), utilisée 
   - Mettre l'application en ligne et la rendre installable sur l'écran d'accueil d'un téléphone Android, pour tester chaque étape dessus.
   - Données privées : expliquer où elles sont enregistrées et comment les sauvegarder.
 
-- [ ] **1. Comptes PEA et CTO**
+- [x] **1. Comptes PEA et CTO** — terminée le 21/12/2026 (un PEA et un CTO chez ZA)
   - Chaque opération (achat, vente, dividende, frais) est rattachée à un compte : PEA ou compte-titres (CTO). Plusieurs comptes possibles.
   - Pour un PEA, saisir sa date d'ouverture (la règle des 5 ans change l'impôt).
   - Prévenir si l'on ajoute dans un PEA une action qui n'y est pas autorisée (par exemple une action américaine).
   - Saisir les frais du compte lui-même : droits de garde, frais de tenue de compte, etc.
 
-- [ ] **2. Lignes d'achat et de vente par action**
+- [x] **2. Lignes d'achat et de vente par action** — terminée le 21/12/2026
   - Pour une même action, voir chaque ligne d'achat (date, quantité, prix, frais) et chaque ligne de vente.
   - À la vente, choisir à quelle(s) ligne(s) d'achat elle correspond (une partie d'une ligne, ou plusieurs lignes).
   - Pour chaque vente, afficher la plus-value de deux façons : par rapport à la ligne d'achat choisie ET par rapport au PRU.
@@ -81,6 +81,7 @@ Application de suivi d'un portefeuille boursier (PEA, compte-titres), utilisée 
 
 ## Décisions prises
 
+- Frais (étape 3) : tarifs par défaut par compte et par place (Paris, Allemagne, États-Unis, autres places européennes), saisis par l'utilisatrice dans « Frais par défaut » ; 0,25 % proposé d'avance sur le CTO (tarif qu'elle a indiqué), rien sur le PEA tant qu'elle n'a rien saisi. Frais d'un ordre = max(minimum, fixe + %) + change. Taxe sur les transactions financières : case à cocher sur chaque achat (0,4 % réglable), retenue pour les achats suivants de la même action. Les frais se remplissent tout seuls et restent modifiables.
 - Positions : pour chaque action, un résumé puis **une ligne par achat et une ligne par vente**, visibles directement (pas de fiche à ouvrir), dans l'ordre du tableau de l'utilisatrice. Colonnes « +/− au PRU » (impôts) et « +/− ligne choisie ». C'est elle qui choisit les lignes d'achat de chaque vente (pas de choix automatique).
 
 - Code en React + TypeScript (Vite). Calculs dans `src/portfolio.ts`, testés avec `npm test`.

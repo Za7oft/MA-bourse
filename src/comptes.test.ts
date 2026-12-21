@@ -69,3 +69,34 @@ describe('tri des opérations', () => {
     expect(trierOperations(liste, 'date', true).map((t) => t.id)).toEqual(['a', 'c', 'b', 'd']);
   });
 });
+
+import { calculerFrais, placeDuCode, tarifPour } from './frais';
+
+describe('frais par défaut', () => {
+  const cto = { id: 'c', nom: 'CTO', type: 'CTO' as const };
+  const pea = { id: 'p', nom: 'PEA', type: 'PEA' as const };
+
+  it('devine la place d’après le code', () => {
+    expect(placeDuCode('TTE.PA')).toBe('paris');
+    expect(placeDuCode('CON.DE')).toBe('allemagne');
+    expect(placeDuCode('ASML.AS')).toBe('europe');
+    expect(placeDuCode('AAPL')).toBe('usa');
+    expect(placeDuCode('XYZ', 'FR0000120271')).toBe('paris');
+  });
+
+  it('0,25 % par défaut sur le compte-titres, rien sur le PEA tant que rien n’est saisi', () => {
+    expect(tarifPour(undefined, cto, 'paris').pourcent).toBe(0.25);
+    expect(tarifPour(undefined, pea, 'paris').pourcent).toBe(0);
+    const saisi = { fixe: 1, pourcent: 0.1, minimum: 2, change: 0.5 };
+    expect(tarifPour({ tarifs: { p: { usa: saisi } }, tauxTTF: 0.4 }, pea, 'usa')).toEqual(saisi);
+  });
+
+  it('applique minimum, part fixe, change et taxe (achats seulement)', () => {
+    const t = { fixe: 1, pourcent: 0.1, minimum: 2, change: 0.5 };
+    // 500 € : 1 + 0,50 = 1,50 → minimum 2 ; change 2,50 ; taxe 2
+    expect(calculerFrais(500, t, { achat: true, ttf: true, tauxTTF: 0.4 })).toEqual({ courtage: 2, change: 2.5, ttf: 2, total: 6.5 });
+    expect(calculerFrais(500, t, { achat: false, ttf: true, tauxTTF: 0.4 }).ttf).toBe(0);
+    // 3 057 € à 0,25 % = 7,64 €
+    expect(calculerFrais(3057.3, { fixe: 0, pourcent: 0.25, minimum: 0, change: 0 }, { achat: true, ttf: false, tauxTTF: 0.4 }).total).toBe(7.64);
+  });
+});
