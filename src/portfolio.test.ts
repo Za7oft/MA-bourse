@@ -257,3 +257,53 @@ describe('montant des cessions', () => {
     ]);
   });
 });
+
+describe('+/- values imposables (CTO)', () => {
+  const op = (id: string, type: 'achat' | 'vente', date: string, quantite: number, prix: number, extra: Partial<Transaction> = {}) =>
+    ({ id, compteId: 'cto', date, type, ticker: 'X.PA', nom: '', quantite, prix, frais: 0, ...extra }) as Transaction;
+
+  it('abattement selon la durée, seulement pour les achats d’avant 2018', async () => {
+    const { tauxAbattement } = await import('./portfolio');
+    expect(tauxAbattement('2017-06-01', '2019-05-31')).toBe(0);
+    expect(tauxAbattement('2017-06-01', '2019-06-01')).toBe(0.5);
+    expect(tauxAbattement('2016-01-10', '2024-01-10')).toBe(0.65);
+    expect(tauxAbattement('2018-01-01', '2030-01-01')).toBe(0);
+  });
+
+  it('PRU, premier acheté premier vendu pour la durée, et report des pertes', async () => {
+    const { calculerPlusValuesFiscales } = await import('./portfolio');
+    const r = calculerPlusValuesFiscales(
+      [
+        op('a1', 'achat', '2015-01-01', 10, 100),
+        op('a2', 'achat', '2024-01-01', 10, 140),
+        // PRU 120 ; vente de 10 à 150 : +300, actions de 2015 (plus de 8 ans) : 65 % d'abattement.
+        op('v1', 'vente', '2025-03-01', 10, 150),
+        // Autre action : perte de 200 en 2024.
+        { ...op('b1', 'achat', '2023-01-01', 10, 50), ticker: 'Y.PA' },
+        { ...op('b2', 'vente', '2024-06-01', 10, 30), ticker: 'Y.PA' },
+        // Ventes d'un autre compte : ignorées.
+        { ...op('p1', 'achat', '2023-01-01', 1, 10), compteId: 'pea' },
+        { ...op('p2', 'vente', '2025-01-01', 1, 1000), compteId: 'pea' },
+      ],
+      ['cto'],
+    );
+    expect(r).toEqual([
+      {
+        annee: '2025',
+        plusValue: 300,
+        plusValueAbattue: 105,
+        pfu: { reportUtilise: 200, imposable: 100, reportRestant: 0 },
+        bareme: { reportUtilise: 105, imposable: 0, reportRestant: 95 },
+        incertain: false,
+      },
+      {
+        annee: '2024',
+        plusValue: -200,
+        plusValueAbattue: -200,
+        pfu: { reportUtilise: 0, imposable: 0, reportRestant: 200 },
+        bareme: { reportUtilise: 0, imposable: 0, reportRestant: 200 },
+        incertain: false,
+      },
+    ]);
+  });
+});

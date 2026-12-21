@@ -319,3 +319,110 @@ export function calculerCessions(transactions: Transaction[]): Cession[] {
   }
   return [...parCle.values()].sort((a, b) => b.annee.localeCompare(a.annee) || a.compteId.localeCompare(b.compteId));
 }
+
+/** Taux d'abattement pour durée de détention (actions achetées avant 2018, imposition au barème). */
+export function tauxAbattement(dateAchat: string, dateVente: string): number {
+  if (dateAchat >= '2018-01-01') return 0;
+  const ans = (d: string) => Number(d.slice(0, 4));
+  // Années pleines entre l'achat et la vente.
+  let duree = ans(dateVente) - ans(dateAchat);
+  if (dateVente.slice(5) < dateAchat.slice(5)) duree--;
+  return duree >= 8 ? 0.65 : duree >= 2 ? 0.5 : 0;
+}
+
+/** +/- value d'une année sur les comptes-titres, flat tax et barème, avec report des pertes. */
+export interface PlusValuesAnnee {
+  annee: string;
+  /** Somme des +/- values au PRU des ventes de l'année. */
+  plusValue: number;
+  /** Même chose, après abattements (barème). */
+  plusValueAbattue: number;
+  /** Flat tax : pertes des années passées déduites cette année, montant imposable, pertes restant à reporter. */
+  pfu: { reportUtilise: number; imposable: number; reportRestant: number };
+  bareme: { reportUtilise: number; imposable: number; reportRestant: number };
+  /** Des dates d'achat approximatives empêchent de connaître l'abattement exact. */
+  incertain: boolean;
+}
+
+const arrondiCts = (x: number) => Math.round(x * 100) / 100;
+
+/**
+ * +/- values imposables des comptes-titres, par année (estimation).
+ * - +/- value de chaque vente au PRU (frais compris) ;
+ * - barème : abattement de 50 % (2 à 8 ans) ou 65 % (8 ans et plus) pour les actions achetées avant 2018,
+ *   durée comptée en « premier acheté, premier vendu » ; il s'applique aussi aux pertes ;
+ * - pertes d'une année déduites des gains des 10 années suivantes, les plus anciennes d'abord.
+ */
+export function calculerPlusValuesFiscales(transactions: Transaction[], comptesCto: string[]): PlusValuesAnnee[] {
+  const parAnnee = new Map<string, { pv: number; abattue: number; incertain: boolean }>();
+  const titres = new Set(
+    transactions.filter((t) => comptesCto.includes(t.compteId) && estOperationTitre(t)).map((t) => `${t.compteId}|${t.ticker}`),
+  );
+  for (const cle of titres) {
+    const [compteId, ticker] = cle.split('|');
+    const d = detailPosition(transactions, compteId, ticker);
+    // Lots d'achat dans l'ordre, pour la durée de détention.
+    const lots = d.achats.map((a) => ({ t: a.t, reste: a.t.quantite }));
+    for (const v of d.ventes) {
+      const annee = v.t.date.slice(0, 4);
+      const e = parAnnee.get(annee) ?? { pv: 0, abattue: 0, incertain: false };
+      let aVendre = v.t.quantite;
+      let abattue = 0;
+      for (const lot of lots) {
+        if (aVendre <= EPS) break;
+        if (lot.reste <= EPS || lot.t.date > v.t.date) continue;
+        const q = Math.min(lot.reste, aVendre);
+        lot.reste -= q;
+        aVendre -= q;
+        const approx = lot.t.dateApprox;
+        // « avant 2026 » : impossible de savoir si l'achat date d'avant 2018.
+        const inconnue = !!approx && !/^\d{4}$/.test(approx.trim());
+        if (approx) e.incertain = true;
+        const taux = inconnue ? 0 : tauxAbattement(lot.t.date, v.t.date);
+        abattue += (v.plusValuePru * q) / v.t.quantite * (1 - taux);
+      }
+      // Actions vendues sans achat connu : pas d'abattement.
+      if (aVendre > EPS) abattue += (v.plusValuePru * aVendre) / v.t.quantite;
+      e.pv += v.plusValuePru;
+      e.abattue += abattue;
+      parAnnee.set(annee, e);
+    }
+  }
+
+  const annees = [...parAnnee.keys()].sort();
+  const reports = { pfu: [] as { annee: number; montant: number }[], bareme: [] as { annee: number; montant: number }[] };
+  const imputer = (liste: { annee: number; montant: number }[], annee: number, resultat: number) => {
+    // Les pertes de plus de 10 ans sont perdues.
+    const valides = liste.filter((r) => annee - r.annee <= 10 && r.montant > EPS);
+    let reportUtilise = 0;
+    let imposable = resultat;
+    if (resultat > 0) {
+      for (const r of valides) {
+        const u = Math.min(r.montant, imposable);
+        r.montant -= u;
+        imposable -= u;
+        reportUtilise += u;
+        if (imposable <= EPS) break;
+      }
+    } else {
+      if (resultat < 0) valides.push({ annee, montant: -resultat });
+      imposable = 0;
+    }
+    liste.splice(0, liste.length, ...valides.filter((r) => r.montant > EPS));
+    const reportRestant = liste.reduce((s, r) => s + r.montant, 0);
+    return { reportUtilise: arrondiCts(reportUtilise), imposable: arrondiCts(imposable), reportRestant: arrondiCts(reportRestant) };
+  };
+  return annees
+    .map((annee) => {
+      const e = parAnnee.get(annee)!;
+      return {
+        annee,
+        plusValue: arrondiCts(e.pv),
+        plusValueAbattue: arrondiCts(e.abattue),
+        pfu: imputer(reports.pfu, Number(annee), e.pv),
+        bareme: imputer(reports.bareme, Number(annee), e.abattue),
+        incertain: e.incertain,
+      };
+    })
+    .reverse();
+}
