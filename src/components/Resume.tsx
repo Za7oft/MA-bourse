@@ -1,6 +1,7 @@
 import type { Compte, Resume as R, Transaction } from '../types';
 import {
   calculerCessions,
+  calculerDividendes,
   calculerPlusValuesFiscales,
   impotPlusValues,
   TAUX_IR_FORFAITAIRE,
@@ -87,6 +88,20 @@ export function Resume({
       },
     ];
   });
+  // Dividendes, une tuile par année : brut (avant impôts et avant tout abattement), puis prélevé, net et par compte.
+  const dividendes = calculerDividendes(transactions);
+  const tuilesDividendes = [...new Set(dividendes.map((d) => d.annee))].map((annee): Tuile => {
+    const lignes = dividendes.filter((d) => d.annee === annee);
+    const brut = lignes.reduce((s, d) => s + d.brut, 0);
+    const retenues = lignes.reduce((s, d) => s + d.retenues, 0);
+    return {
+      label: `Dividendes ${annee} (brut)`,
+      valeur: euros(brut),
+      detail:
+        `net ${euros(brut - retenues)} (impôts prélevés ${euros(retenues)})` +
+        (lignes.length > 1 ? ` · ${lignes.map((d) => `${nomCompte(d.compteId)} : ${euros(d.brut)}`).join(' · ')}` : ''),
+    };
+  });
   const perfLatente = r.investi > 0 ? r.plusValueLatente / r.investi : null;
   const tuiles: Tuile[] = [
     { label: 'Valeur du portefeuille', valeur: euros(r.valeur) },
@@ -109,6 +124,7 @@ export function Resume({
       detail: r.fraisCompte > 0 ? `dont ${euros(r.fraisCompte)} de frais de compte` : undefined,
     },
     ...tuilesCessions,
+    ...tuilesDividendes,
     ...(r.versements > 0 || r.retraits > 0
       ? [
           {

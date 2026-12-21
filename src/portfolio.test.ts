@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { appliquerModifications, calculerPositions, calculerResume, detailPosition } from './portfolio';
+import {
+  appliquerModifications,
+  calculerPositions,
+  calculerResume,
+  calculerDividendes,
+  detailPosition,
+} from './portfolio';
 import { reprendreQuantites, type Donnees } from './storage';
 import type { Transaction } from './types';
 
@@ -43,10 +49,7 @@ describe('calculerPositions', () => {
 
   it('refuse une vente supérieure aux titres détenus', () => {
     expect(() =>
-      calculerPositions(
-        [tx({ date: '2026-01-01', type: 'vente', ticker: 'AI', quantite: 1, prix: 10, frais: 0 })],
-        {},
-      ),
+      calculerPositions([tx({ date: '2026-01-01', type: 'vente', ticker: 'AI', quantite: 1, prix: 10, frais: 0 })], {}),
     ).toThrow(/seulement 0 sur ce compte/);
   });
 
@@ -97,7 +100,13 @@ describe('comptes', () => {
       tx({ date: '2026-07-01', type: 'retrait', ticker: '', quantite: 0, prix: 1000, frais: 0 }),
     ];
     const r = calculerResume(calculerPositions(txs, {}), txs);
-    expect(r).toMatchObject({ versements: 5000, retraits: 1000, fraisCompte: 30, fraisOperations: 2.5, investi: 1002.5 });
+    expect(r).toMatchObject({
+      versements: 5000,
+      retraits: 1000,
+      fraisCompte: 30,
+      fraisOperations: 2.5,
+      investi: 1002.5,
+    });
   });
 });
 
@@ -130,7 +139,13 @@ describe('appliquerModifications', () => {
     expect(r1.erreurs[vente.id]).toMatch(/seulement 0/);
     expect(r1.transactions[1].quantite).toBe(0);
     // Achat et vente complétés ensemble : les deux passent.
-    const r2 = appliquerModifications([achat, vente], [{ ...vente, quantite: 5 }, { ...achat, quantite: 5 }]);
+    const r2 = appliquerModifications(
+      [achat, vente],
+      [
+        { ...vente, quantite: 5 },
+        { ...achat, quantite: 5 },
+      ],
+    );
     expect(r2.erreurs).toEqual({});
     expect(r2.transactions.map((t) => t.quantite)).toEqual([5, 5]);
   });
@@ -156,7 +171,10 @@ describe('reprendreQuantites', () => {
       affectations: [{ achatId: anciennes.transactions[0].id, quantite: 2 }],
     });
     const nouvelles = donnees('b', [0, 0, 0]);
-    nouvelles.transactions.push({ ...tx({ date: '2026-04-01', type: 'vente', ticker: 'X', quantite: 0, prix: 12, frais: 0 }), compteId: 'b' });
+    nouvelles.transactions.push({
+      ...tx({ date: '2026-04-01', type: 'vente', ticker: 'X', quantite: 0, prix: 12, frais: 0 }),
+      compteId: 'b',
+    });
     const { donnees: d, reprises } = reprendreQuantites(nouvelles, anciennes);
     expect(reprises).toBe(3);
     expect(d.transactions.map((t) => t.quantite)).toEqual([3, 4, 0, 2]);
@@ -177,7 +195,12 @@ describe('plus-value par ligne d’achat choisie', () => {
   it('exemple de la feuille de route : +500 (1re ligne), +100 (2e ligne), +300 (PRU)', () => {
     expect(pv(vente([{ achatId: a1.id, quantite: 10 }])).plusValueLignes).toBe(500);
     expect(pv(vente([{ achatId: a2.id, quantite: 10 }])).plusValueLignes).toBe(100);
-    const v = pv(vente([{ achatId: a1.id, quantite: 5 }, { achatId: a2.id, quantite: 5 }]));
+    const v = pv(
+      vente([
+        { achatId: a1.id, quantite: 5 },
+        { achatId: a2.id, quantite: 5 },
+      ]),
+    );
     expect(v.plusValueLignes).toBe(300);
     expect(v.plusValuePru).toBe(300);
     expect(v.aRevoir).toBeNull();
@@ -185,7 +208,15 @@ describe('plus-value par ligne d’achat choisie', () => {
 
   it('compte les frais d’achat et de vente, au prorata pour une partie de ligne', () => {
     const b = tx({ date: '2026-01-01', type: 'achat', ticker: 'X', quantite: 10, prix: 100, frais: 10 });
-    const v = tx({ date: '2026-03-01', type: 'vente', ticker: 'X', quantite: 4, prix: 150, frais: 2, affectations: [{ achatId: b.id, quantite: 4 }] });
+    const v = tx({
+      date: '2026-03-01',
+      type: 'vente',
+      ticker: 'X',
+      quantite: 4,
+      prix: 150,
+      frais: 2,
+      affectations: [{ achatId: b.id, quantite: 4 }],
+    });
     const [l] = detailPosition([b, v], 'cto', 'X').ventes;
     // (4 × 150 − 2) − (4 × 100 + 4 de frais d'achat) = 598 − 404
     expect(l.plusValueLignes).toBeCloseTo(194);
@@ -259,7 +290,14 @@ describe('montant des cessions', () => {
 });
 
 describe('+/- values imposables (CTO)', () => {
-  const op = (id: string, type: 'achat' | 'vente', date: string, quantite: number, prix: number, extra: Partial<Transaction> = {}) =>
+  const op = (
+    id: string,
+    type: 'achat' | 'vente',
+    date: string,
+    quantite: number,
+    prix: number,
+    extra: Partial<Transaction> = {},
+  ) =>
     ({ id, compteId: 'cto', date, type, ticker: 'X.PA', nom: '', quantite, prix, frais: 0, ...extra }) as Transaction;
 
   it('abattement selon la durée, seulement pour les achats d’avant 2018', async () => {
@@ -317,9 +355,16 @@ describe('prix retrouvé à partir du PRU du courtier', () => {
     const { prixPourPru, calculerPositions } = await import('./portfolio');
     const op = (id: string, type: 'achat' | 'vente', date: string, quantite: number, prix: number, frais = 0) =>
       ({ id, compteId: 'cto', date, type, ticker: 'X.PA', nom: '', quantite, prix, frais }) as Transaction;
-    const txs = [op('vieux', 'achat', '2016-01-01', 100, 0), op('r', 'achat', '2025-01-01', 240, 16, 10), op('v', 'vente', '2025-06-01', 40, 30, 2)];
+    const txs = [
+      op('vieux', 'achat', '2016-01-01', 100, 0),
+      op('r', 'achat', '2025-01-01', 240, 16, 10),
+      op('v', 'vente', '2025-06-01', 40, 30, 2),
+    ];
     const prix = prixPourPru(txs, 'cto', 'X.PA', 'vieux', 20)!;
-    const p = calculerPositions(txs.map((t) => (t.id === 'vieux' ? { ...t, prix } : t)), {})[0];
+    const p = calculerPositions(
+      txs.map((t) => (t.id === 'vieux' ? { ...t, prix } : t)),
+      {},
+    )[0];
     expect(p.pru).toBeCloseTo(20, 6);
     expect(prix).toBeCloseTo((20 * 340 - 240 * 16 - 10) / 100, 3);
   });
@@ -352,5 +397,17 @@ describe('dividende brut ou net', () => {
     expect(brutEtRetenues(null, 50, 'PEA')).toEqual({ brut: 50, retenues: 0 });
     expect(brutEtRetenues(50, 60, 'PEA')).toBeNull();
     expect(brutEtRetenues(null, null, 'PEA')).toBeNull();
+  });
+});
+
+describe('calculerDividendes', () => {
+  it('additionne brut, impôts et net par année et par compte', () => {
+    const t = (date: string, prix: number, frais: number) =>
+      ({ id: date, compteId: 'c', ticker: 'X.PA', type: 'dividende', date, quantite: 0, prix, frais }) as Transaction;
+    const r = calculerDividendes([t('2026-05-01', 100, 31.4), t('2026-09-01', 50, 15.7), t('2025-05-01', 10, 0)]);
+    expect(r.map((d) => [d.annee, d.brut, Math.round(d.retenues * 100) / 100])).toEqual([
+      ['2026', 150, 47.1],
+      ['2025', 10, 0],
+    ]);
   });
 });

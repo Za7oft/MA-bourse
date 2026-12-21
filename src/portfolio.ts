@@ -38,7 +38,10 @@ export function calculerPositions(transactions: Transaction[], cours: Cours, dev
       p.investi += t.quantite * t.prix + t.frais;
       p.quantite += t.quantite;
       const cd = coutDevise.has(cle) ? coutDevise.get(cle)! : 0;
-      coutDevise.set(cle, cd != null && t.taux ? cd + (t.quantite * t.prix + t.frais) * t.taux : t.quantite > 0 ? null : cd);
+      coutDevise.set(
+        cle,
+        cd != null && t.taux ? cd + (t.quantite * t.prix + t.frais) * t.taux : t.quantite > 0 ? null : cd,
+      );
     } else if (t.type === 'vente') {
       if (t.quantite > p.quantite + EPS) {
         throw new Error(
@@ -259,7 +262,8 @@ export function detailPosition(transactions: Transaction[], compteId: string, ti
           continue;
         }
         l.vendues += a.quantite;
-        if (l.vendues > l.t.quantite + EPS) aRevoir = `La ligne d’achat du ${dateFr(l.t.date)} est vendue plus d’une fois.`;
+        if (l.vendues > l.t.quantite + EPS)
+          aRevoir = `La ligne d’achat du ${dateFr(l.t.date)} est vendue plus d’une fois.`;
         const netPart = a.quantite * t.prix - (t.frais * a.quantite) / t.quantite;
         const cout = coutAchat(l.t, a.quantite);
         parts.push({ achat: l.t, quantite: a.quantite, cout, net: netPart, plusValue: netPart - cout });
@@ -320,6 +324,30 @@ export function calculerCessions(transactions: Transaction[]): Cession[] {
   return [...parCle.values()].sort((a, b) => b.annee.localeCompare(a.annee) || a.compteId.localeCompare(b.compteId));
 }
 
+/** Dividendes reçus, par année et par compte : brut, impôts prélevés, net. */
+export interface DividendesAnnee {
+  annee: string;
+  compteId: string;
+  brut: number;
+  retenues: number;
+  net: number;
+}
+
+export function calculerDividendes(transactions: Transaction[]): DividendesAnnee[] {
+  const parCle = new Map<string, DividendesAnnee>();
+  for (const t of transactions) {
+    if (t.type !== 'dividende') continue;
+    const annee = t.date.slice(0, 4);
+    const cle = `${annee}|${t.compteId}`;
+    const d = parCle.get(cle) ?? { annee, compteId: t.compteId, brut: 0, retenues: 0, net: 0 };
+    d.brut += t.prix;
+    d.retenues += t.frais;
+    d.net += t.prix - t.frais;
+    parCle.set(cle, d);
+  }
+  return [...parCle.values()].sort((a, b) => b.annee.localeCompare(a.annee) || a.compteId.localeCompare(b.compteId));
+}
+
 /** Taux d'abattement pour durée de détention (actions achetées avant 2018, imposition au barème). */
 export function tauxAbattement(dateAchat: string, dateVente: string): number {
   if (dateAchat >= '2018-01-01') return 0;
@@ -357,9 +385,14 @@ const arrondiCts = (x: number) => Math.round(x * 100) / 100;
  * - pertes d'une année déduites des gains des 10 années suivantes, les plus anciennes d'abord.
  */
 export function calculerPlusValuesFiscales(transactions: Transaction[], comptesCto: string[]): PlusValuesAnnee[] {
-  const parAnnee = new Map<string, { pv: number; gains: number; pertes: number; abattue: number; incertain: boolean }>();
+  const parAnnee = new Map<
+    string,
+    { pv: number; gains: number; pertes: number; abattue: number; incertain: boolean }
+  >();
   const titres = new Set(
-    transactions.filter((t) => comptesCto.includes(t.compteId) && estOperationTitre(t)).map((t) => `${t.compteId}|${t.ticker}`),
+    transactions
+      .filter((t) => comptesCto.includes(t.compteId) && estOperationTitre(t))
+      .map((t) => `${t.compteId}|${t.ticker}`),
   );
   for (const cle of titres) {
     const [compteId, ticker] = cle.split('|');
@@ -382,7 +415,7 @@ export function calculerPlusValuesFiscales(transactions: Transaction[], comptesC
         const inconnue = !!approx && !/^\d{4}$/.test(approx.trim());
         if (approx) e.incertain = true;
         const taux = inconnue ? 0 : tauxAbattement(lot.t.date, v.t.date);
-        abattue += (v.plusValuePru * q) / v.t.quantite * (1 - taux);
+        abattue += ((v.plusValuePru * q) / v.t.quantite) * (1 - taux);
       }
       // Actions vendues sans achat connu : pas d'abattement.
       if (aVendre > EPS) abattue += (v.plusValuePru * aVendre) / v.t.quantite;
@@ -395,7 +428,10 @@ export function calculerPlusValuesFiscales(transactions: Transaction[], comptesC
   }
 
   const annees = [...parAnnee.keys()].sort();
-  const reports = { pfu: [] as { annee: number; montant: number }[], bareme: [] as { annee: number; montant: number }[] };
+  const reports = {
+    pfu: [] as { annee: number; montant: number }[],
+    bareme: [] as { annee: number; montant: number }[],
+  };
   const imputer = (liste: { annee: number; montant: number }[], annee: number, resultat: number) => {
     // Les pertes de plus de 10 ans sont perdues.
     const valides = liste.filter((r) => annee - r.annee <= 10 && r.montant > EPS);
@@ -415,7 +451,11 @@ export function calculerPlusValuesFiscales(transactions: Transaction[], comptesC
     }
     liste.splice(0, liste.length, ...valides.filter((r) => r.montant > EPS));
     const reportRestant = liste.reduce((s, r) => s + r.montant, 0);
-    return { reportUtilise: arrondiCts(reportUtilise), imposable: arrondiCts(imposable), reportRestant: arrondiCts(reportRestant) };
+    return {
+      reportUtilise: arrondiCts(reportUtilise),
+      imposable: arrondiCts(imposable),
+      reportRestant: arrondiCts(reportRestant),
+    };
   };
   return annees
     .map((annee) => {
