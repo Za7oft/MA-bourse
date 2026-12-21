@@ -40,6 +40,11 @@ export interface Transaction {
   place?: import('./frais').Place;
   /** Achat soumis à la taxe sur les transactions financières (comprise dans les frais). */
   ttf?: boolean;
+  /**
+   * Action cotée en dollars : taux de change du jour de l'opération (combien de dollars pour 1 €).
+   * Le prix et les frais restent en euros ; le prix en dollars vaut prix × taux.
+   */
+  taux?: number;
   /** Pour une vente : les lignes d'achat choisies, et combien d'actions de chacune sont vendues. */
   affectations?: Affectation[];
 }
@@ -49,6 +54,9 @@ export interface Affectation {
   achatId: string;
   quantite: number;
 }
+
+/** Monnaie de cotation d'une action. */
+export type Devise = 'EUR' | 'USD';
 
 export type Tri = 'tableau' | 'action' | 'date';
 
@@ -87,6 +95,16 @@ export interface Position {
   plusValueLatentePct: number | null;
   plusValueRealisee: number;
   dividendes: number;
+  /** Monnaie de cotation. Pour le dollar, les champs ci-dessous sont remplis. */
+  devise: Devise;
+  /** Cours actuel dans la monnaie de cotation (tel que tapé). */
+  coursDevise: number | null;
+  /** PRU en dollars (chaque achat converti au taux de son jour) ; null s'il manque un taux. */
+  pruDevise: number | null;
+  /** Plus-value latente due à l'action seule (en euros, au taux du jour). */
+  partAction: number | null;
+  /** Plus-value latente due à la variation du dollar. */
+  partDevise: number | null;
 }
 
 export interface Resume {

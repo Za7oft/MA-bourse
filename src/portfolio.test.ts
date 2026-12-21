@@ -197,3 +197,43 @@ describe('plus-value par ligne d’achat choisie', () => {
     expect(pv(vente(undefined)).plusValueLignes).toBeNull();
   });
 });
+
+describe('actions cotées en dollars', () => {
+  const ctx = { deviseDe: (t: string) => (t === 'US' ? ('USD' as const) : ('EUR' as const)), tauxActuel: 1.2 };
+
+  it('convertit le cours en dollars au taux du jour et sépare la part action / la part dollar', () => {
+    // Achat de 10 à 100 € quand 1 € = 1,10 $ (soit 110 $ l'action). Aujourd'hui : 132 $ et 1 € = 1,20 $.
+    const [p] = calculerPositions(
+      [tx({ date: '2026-01-01', type: 'achat', ticker: 'US', quantite: 10, prix: 100, frais: 0, taux: 1.1 })],
+      { US: 132 },
+      ctx,
+    );
+    expect(p.devise).toBe('USD');
+    expect(p.coursDevise).toBe(132);
+    expect(p.coursActuel).toBeCloseTo(110); // 132 / 1,2
+    expect(p.pruDevise).toBeCloseTo(110);
+    expect(p.plusValueLatente).toBeCloseTo(100); // 1 100 − 1 000
+    expect(p.partAction).toBeCloseTo(183.33); // (132 − 110) × 10 / 1,2
+    expect(p.partDevise).toBeCloseTo(-83.33); // le dollar a baissé
+  });
+
+  it('PRU en dollars avec plusieurs taux, et inconnu s’il manque un taux', () => {
+    const [p] = calculerPositions(
+      [
+        tx({ date: '2026-01-01', type: 'achat', ticker: 'US', quantite: 10, prix: 100, frais: 0, taux: 1.1 }),
+        tx({ date: '2026-02-01', type: 'achat', ticker: 'US', quantite: 10, prix: 100, frais: 0, taux: 1.3 }),
+        tx({ date: '2026-03-01', type: 'vente', ticker: 'US', quantite: 10, prix: 100, frais: 0 }),
+      ],
+      {},
+      ctx,
+    );
+    expect(p.pruDevise).toBeCloseTo(120);
+    const [q] = calculerPositions(
+      [tx({ date: '2026-01-01', type: 'achat', ticker: 'US', quantite: 10, prix: 100, frais: 0 })],
+      { US: 132 },
+      ctx,
+    );
+    expect(q.pruDevise).toBeNull();
+    expect(q.partAction).toBeNull();
+  });
+});

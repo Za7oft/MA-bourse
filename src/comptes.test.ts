@@ -100,3 +100,14 @@ describe('frais par défaut', () => {
     expect(calculerFrais(3057.3, { fixe: 0, pourcent: 0.25, minimum: 0, change: 0 }, { achat: true, ttf: false, tauxTTF: 0.4 }).total).toBe(7.64);
   });
 });
+
+import { lireCsvBce } from './taux';
+
+describe('taux de la Banque centrale européenne', () => {
+  it('lit la dernière observation du fichier', () => {
+    const csv = 'KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\n' +
+      'EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-06-11,1.1432\nEXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-06-12,1.1501\n';
+    expect(lireCsvBce(csv)).toEqual({ date: '2026-06-12', taux: 1.1501 });
+    expect(lireCsvBce('')).toBeNull();
+  });
+});

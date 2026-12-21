@@ -1,8 +1,9 @@
 import { Fragment, useState } from 'react';
-import type { Compte, Position, Transaction } from '../types';
+import type { Compte, Devise, Position, Transaction } from '../types';
+import type { TauxDate } from '../taux';
 import { avisEligibilitePea } from '../comptes';
 import { detailPosition, type DetailPosition, type LigneAchat, type LigneVente } from '../portfolio';
-import { euros, nombre, pourcent, prixEuros, signe } from '../format';
+import { dollars, euros, nombre, pourcent, prixEuros, signe, texteTaux } from '../format';
 import { ChoixLignes, dateLigne } from './ChoixLignes';
 
 interface Props {
@@ -12,6 +13,9 @@ interface Props {
   afficherCompte: boolean;
   onCours: (ticker: string, cours: number | null) => void;
   onModifier: (t: Transaction) => string | null;
+  onDevise: (ticker: string, devise: Devise) => void;
+  tauxActuel: TauxDate | null;
+  erreurTaux: string | null;
 }
 
 type TriPositions = 'tableau' | 'nom' | 'valeur';
@@ -28,7 +32,17 @@ const NB_COLONNES = 7;
  * Positions : pour chaque action, une ligne de résumé puis toutes ses lignes d'achat et de vente,
  * avec la plus-value au PRU (calcul des impôts) et par rapport à la ligne d'achat choisie.
  */
-export function Positions({ positions, transactions, comptes, afficherCompte, onCours, onModifier }: Props) {
+export function Positions({
+  positions,
+  transactions,
+  comptes,
+  afficherCompte,
+  onCours,
+  onModifier,
+  onDevise,
+  tauxActuel,
+  erreurTaux,
+}: Props) {
   const compte = (id: string) => comptes.find((c) => c.id === id);
   const [voirSoldees, setVoirSoldees] = useState(false);
   const avecTableau = transactions.some((t) => t.ordre != null);
@@ -78,6 +92,14 @@ export function Positions({ positions, transactions, comptes, afficherCompte, on
           Afficher les actions entièrement vendues
         </label>
       </div>
+      {visibles.some(({ p }) => p.devise === 'USD') && (
+        <p className="note taux-jour">
+          {tauxActuel
+            ? `Taux du jour : ${texteTaux(tauxActuel.taux)} (Banque centrale européenne, ${tauxActuel.date.split('-').reverse().join('/')}).`
+            : 'Taux du jour : pas encore récupéré.'}
+          {erreurTaux && ` ${erreurTaux}`}
+        </p>
+      )}
       <div className="table-scroll">
         <table className="table-positions">
           <thead>
@@ -102,6 +124,7 @@ export function Positions({ positions, transactions, comptes, afficherCompte, on
                       compte={compte(p.compteId)}
                       afficherCompte={afficherCompte}
                       onCours={(c) => onCours(p.ticker, c)}
+                      onDevise={(dv) => onDevise(p.ticker, dv)}
                     />
                   </td>
                 </tr>
@@ -110,6 +133,8 @@ export function Positions({ positions, transactions, comptes, afficherCompte, on
                     <LigneOperation
                       l={l}
                       cours={p.coursActuel}
+                      usd={p.devise === 'USD'}
+                      coursDevise={p.coursDevise}
                       choixOuvert={enChoix === l.t.id}
                       onChoisir={() => setEnChoix(enChoix === l.t.id ? null : l.t.id)}
                     />
@@ -168,13 +193,16 @@ function ResumeAction({
   compte,
   afficherCompte,
   onCours,
+  onDevise,
 }: {
   p: Position;
   d: DetailPosition;
   compte?: Compte;
   afficherCompte: boolean;
   onCours: (c: number | null) => void;
+  onDevise: (d: Devise) => void;
 }) {
+  const usd = p.devise === 'USD';
   const pvLignes = d.ventes.reduce((s, v) => s + (v.plusValueLignes ?? 0), 0);
   const ventesChoisies = d.ventes.filter((v) => v.plusValueLignes != null).length;
   return (
@@ -194,10 +222,20 @@ function ResumeAction({
         {p.quantite > 0 && (
           <span>
             <em>PRU</em> {prixEuros(p.pru)}
+            {usd && <> = {p.pruDevise != null ? dollars(p.pruDevise) : '? $'}</>}
           </span>
         )}
         <label>
-          <em>Cours</em> <ChampCours key={String(p.coursActuel)} valeur={p.coursActuel} onChange={onCours} />
+          <em>Cours{usd ? ' en $' : ''}</em>{' '}
+          <ChampCours key={String(p.coursDevise)} valeur={p.coursDevise} onChange={onCours} />
+          {usd && p.coursActuel != null && <> = {prixEuros(p.coursActuel)}</>}
+        </label>
+        <label>
+          <em>Cotée en</em>{' '}
+          <select className="choix-devise" value={p.devise} onChange={(e) => onDevise(e.target.value as Devise)}>
+            <option value="EUR">€</option>
+            <option value="USD">$</option>
+          </select>
         </label>
         {p.quantite > 0 && (
           <span>
@@ -208,6 +246,16 @@ function ResumeAction({
           <span className={signe(p.plusValueLatente)}>
             <em>Latente</em> {euros(p.plusValueLatente)} ({pourcent(p.plusValueLatentePct)})
           </span>
+        )}
+        {usd && p.quantite > 0 && p.partAction != null && p.partDevise != null && (
+          <>
+            <span className={signe(p.partAction)}>
+              <em>dont action</em> {euros(p.partAction)}
+            </span>
+            <span className={signe(p.partDevise)}>
+              <em>dont dollar</em> {euros(p.partDevise)}
+            </span>
+          </>
         )}
         {d.ventes.length > 0 && (
           <span className={signe(p.plusValueRealisee)}>
@@ -236,15 +284,33 @@ function ResumeAction({
 function LigneOperation({
   l,
   cours,
+  usd,
+  coursDevise,
   choixOuvert,
   onChoisir,
 }: {
   l: Ligne;
   cours: number | null;
+  /** Action cotée en dollars. */
+  usd: boolean;
+  /** Cours en dollars (pour une action cotée en dollars). */
+  coursDevise: number | null;
   choixOuvert: boolean;
   onChoisir: () => void;
 }) {
   const t = l.t;
+  const prix = (
+    <>
+      {prixEuros(t.prix)}
+      {usd && t.taux && (
+        <div className="sous">
+          {dollars(t.prix * t.taux)}
+          <br />
+          {texteTaux(t.taux)}
+        </div>
+      )}
+    </>
+  );
   const badge = (
     <>
       <span className={`badge ${t.type}`}>{t.type === 'achat' ? 'Achat' : 'Vente'}</span> {dateLigne(t)}
@@ -256,7 +322,7 @@ function LigneOperation({
       <tr className="incomplete">
         <td>{badge}</td>
         <td data-label="Quantité" className="num sous">à saisir</td>
-        <td data-label="Prix" className="num">{prixEuros(t.prix)}</td>
+        <td data-label="Prix" className="num">{prix}</td>
         <td data-label="Frais" className="num">—</td>
         <td data-label="Montant" className="num">—</td>
         <td data-label="+/− au PRU" className="num">—</td>
@@ -278,7 +344,7 @@ function LigneOperation({
             <div className="sous">{restantes > 0 ? `dont ${nombre(vendues)} vendues` : 'toutes vendues'}</div>
           )}
         </td>
-        <td data-label="Prix" className="num">{prixEuros(t.prix)}</td>
+        <td data-label="Prix" className="num">{prix}</td>
         <td data-label="Frais" className="num">{euros(t.frais)}</td>
         <td data-label="Montant" className="num">{euros(t.quantite * t.prix + t.frais)}</td>
         <td data-label="+/− au PRU" className="num">—</td>
@@ -287,6 +353,9 @@ function LigneOperation({
             <>
               {euros(latente)}
               <div className="sous">{pourcent(cours / coutUnitaire - 1)}</div>
+              {usd && t.taux && coursDevise != null && (
+                <div className="sous">en $ : {pourcent(coursDevise / (coutUnitaire * t.taux) - 1)}</div>
+              )}
             </>
           ) : restantes === 0 ? (
             <span className="sous">vendue</span>
@@ -310,7 +379,7 @@ function LigneOperation({
         </div>
       </td>
       <td data-label="Quantité" className="num">{nombre(t.quantite)}</td>
-      <td data-label="Prix" className="num">{prixEuros(t.prix)}</td>
+      <td data-label="Prix" className="num">{prix}</td>
       <td data-label="Frais" className="num">{euros(t.frais)}</td>
       <td data-label="Montant" className="num">{euros(net)}</td>
       <td data-label="+/− au PRU" className={`num ${signe(plusValuePru)}`}>

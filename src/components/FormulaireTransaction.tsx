@@ -1,8 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { estOperationTitre, type Compte, type Transaction, type TransactionType } from '../types';
+import { estOperationTitre, type Compte, type Devise, type Transaction, type TransactionType } from '../types';
 import { avisEligibilitePea, isinValide, normaliserIsin } from '../comptes';
 import { calculerFrais, placeDuCode, PLACES, TAUX_TTF_DEFAUT, tarifPour, type Parametres, type Place } from '../frais';
-import { euros } from '../format';
+import { dollars, euros, prixEuros, texteTaux } from '../format';
+
+/** Pour une action en dollars : ce que l'on recopie de l'avis d'opéré. */
+type SaisieDollar = 'euros' | 'montant' | 'taux';
 
 export interface TitreConnu {
   ticker: string;
@@ -18,6 +21,7 @@ interface Props {
   onAjout: (t: Transaction) => string | null; // renvoie un message d'erreur éventuel
   titresConnus: TitreConnu[];
   parametres?: Parametres;
+  deviseDe: (ticker: string) => Devise;
 }
 
 const TYPES: { id: TransactionType; libelle: string }[] = [
@@ -32,7 +36,7 @@ const TYPES: { id: TransactionType; libelle: string }[] = [
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
 const num = (s: string) => parseFloat(s.replace(',', '.').replace(/\s/g, ''));
 
-export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titresConnus, parametres }: Props) {
+export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titresConnus, parametres, deviseDe }: Props) {
   const [type, setType] = useState<TransactionType>('achat');
   const [compteId, setCompteId] = useState(compteParDefaut);
   const [date, setDate] = useState(aujourdhui);
@@ -47,6 +51,10 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
   const [placeChoisie, setPlace] = useState<Place | null>(null);
   const [ttfChoisie, setTtf] = useState<boolean | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [saisieDollar, setSaisieDollar] = useState<SaisieDollar>('euros');
+  const [prixDollar, setPrixDollar] = useState('');
+  const [montantEuros, setMontantEuros] = useState('');
+  const [tauxSaisi, setTauxSaisi] = useState('');
 
   // Quand on choisit un compte en haut de l'écran, le formulaire le suit.
   useEffect(() => {
@@ -65,10 +73,24 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
   const ttf = type === 'achat' && (ttfChoisie ?? connu?.ttf ?? false);
   const ordre = type === 'achat' || type === 'vente';
   const tauxTTF = parametres?.tauxTTF ?? TAUX_TTF_DEFAUT;
+  const enDollars = ordre && (deviseDe(ticker.trim().toUpperCase()) === 'USD' || place === 'usa');
+  const mode: SaisieDollar = enDollars ? saisieDollar : 'euros';
+  const q0 = num(quantite);
+  // Montant sur lequel se calculent les frais (en euros).
+  const baseFrais = mode === 'montant' ? num(montantEuros) : mode === 'taux' ? (q0 * num(prixDollar)) / num(tauxSaisi) : q0 * num(prix);
   const detailFrais = ordre
-    ? calculerFrais(num(quantite) * num(prix), tarifPour(parametres, compte, place), { achat: type === 'achat', ttf, tauxTTF })
+    ? calculerFrais(baseFrais, tarifPour(parametres, compte, place), { achat: type === 'achat', ttf, tauxTTF })
     : null;
   const fraisAffiches = ordre && !fraisTouches ? (detailFrais && detailFrais.total > 0 ? String(detailFrais.total).replace('.', ',') : '') : frais;
+  const f0 = fraisAffiches.trim() === '' ? 0 : num(fraisAffiches);
+  // Prix par action en euros, et taux de change (dollars pour 1 €), selon ce qui a été recopié.
+  const prixEuro =
+    mode === 'euros'
+      ? num(prix)
+      : mode === 'taux'
+        ? num(prixDollar) / num(tauxSaisi)
+        : (num(montantEuros) + (type === 'achat' ? -f0 : f0)) / q0;
+  const tauxOperation = mode === 'taux' ? num(tauxSaisi) : mode === 'montant' ? num(prixDollar) / prixEuro : undefined;
 
   const choisirTicker = (v: string) => {
     setTicker(v);
@@ -81,8 +103,10 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
     if (!compte) return setErreur('Créez d’abord un compte.');
     const t = ticker.trim().toUpperCase();
     const q = type === 'achat' || type === 'vente' ? num(quantite) : 0;
-    const p = num(prix);
+    const p = ordre ? prixEuro : num(prix);
     const f = !titre || fraisAffiches.trim() === '' ? 0 : num(fraisAffiches);
+    if (mode !== 'euros' && !(tauxOperation != null && tauxOperation > 0 && Number.isFinite(tauxOperation)))
+      return setErreur('Vérifiez le prix en dollars et le ' + (mode === 'taux' ? 'taux de change.' : 'montant en euros.'));
     if (titre && !t) return setErreur('Indiquez le code de l’action (ex. AI.PA).');
     if ((type === 'achat' || type === 'vente') && !(q > 0)) return setErreur('La quantité doit être positive.');
     if (!(p >= 0) || !Number.isFinite(p)) return setErreur(type === 'achat' || type === 'vente' ? 'Prix invalide.' : 'Montant invalide.');
@@ -102,11 +126,15 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
       prix: p,
       frais: f,
       ...(ordre ? { place, ...(type === 'achat' ? { ttf } : {}) } : {}),
+      // Sans taux (prix tapé en euros), l'application ira chercher celui de la Banque centrale européenne.
+      ...(mode !== 'euros' ? { taux: tauxOperation } : {}),
     });
     setErreur(msg);
     if (!msg) {
       setQuantite('');
       setPrix('');
+      setPrixDollar('');
+      setMontantEuros('');
       setFrais('');
       setFraisTouches(false);
       setPlace(null);
@@ -184,10 +212,51 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
             <input inputMode="decimal" value={quantite} onChange={(e) => setQuantite(e.target.value)} />
           </label>
         )}
-        <label>
-          {type === 'achat' || type === 'vente' ? 'Prix unitaire (€)' : type === 'dividende' ? 'Montant brut reçu (€)' : 'Montant (€)'}
-          <input inputMode="decimal" value={prix} onChange={(e) => setPrix(e.target.value)} />
-        </label>
+        {enDollars && (
+          <fieldset className="saisie-dollar">
+            <legend>Action en dollars : que voyez-vous sur votre avis d’opéré ?</legend>
+            {(
+              [
+                ['euros', 'Seulement le prix en euros (taux officiel du jour retrouvé tout seul)'],
+                ['montant', `Le prix en dollars et le montant ${type === 'achat' ? 'débité' : 'crédité'} en euros`],
+                ['taux', 'Le prix en dollars et le taux de change'],
+              ] as [SaisieDollar, string][]
+            ).map(([id, libelle]) => (
+              <label key={id} className="case">
+                <input type="radio" name="saisie-dollar" checked={mode === id} onChange={() => setSaisieDollar(id)} />
+                {libelle}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {mode === 'euros' ? (
+          <label>
+            {type === 'achat' || type === 'vente' ? 'Prix unitaire (€)' : type === 'dividende' ? 'Montant brut reçu (€)' : 'Montant (€)'}
+            <input inputMode="decimal" value={prix} onChange={(e) => setPrix(e.target.value)} />
+          </label>
+        ) : (
+          <label>
+            Prix unitaire ($)
+            <input inputMode="decimal" value={prixDollar} onChange={(e) => setPrixDollar(e.target.value)} />
+          </label>
+        )}
+        {mode === 'montant' && (
+          <label>
+            Montant total {type === 'achat' ? 'débité' : 'crédité'} (€, frais compris)
+            <input inputMode="decimal" value={montantEuros} onChange={(e) => setMontantEuros(e.target.value)} />
+          </label>
+        )}
+        {mode === 'taux' && (
+          <label>
+            Taux de change (combien de $ pour 1 €)
+            <input inputMode="decimal" value={tauxSaisi} onChange={(e) => setTauxSaisi(e.target.value)} placeholder="ex. 1,15" />
+          </label>
+        )}
+        {mode !== 'euros' && prixEuro > 0 && Number.isFinite(prixEuro) && tauxOperation && (
+          <p className="note">
+            Soit {prixEuros(prixEuro)} par action ({dollars(num(prixDollar))}, {texteTaux(tauxOperation)}).
+          </p>
+        )}
         {ordre && (
           <label>
             Place de cotation

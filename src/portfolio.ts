@@ -1,4 +1,11 @@
-import { estOperationTitre, type Cours, type Position, type Resume, type Transaction } from './types';
+import { estOperationTitre, type Cours, type Devise, type Position, type Resume, type Transaction } from './types';
+
+export interface ContexteDevises {
+  /** Monnaie de cotation d'une action. */
+  deviseDe: (ticker: string) => Devise;
+  /** Taux du jour : combien de dollars pour 1 €. */
+  tauxActuel: number | null;
+}
 
 const EPS = 1e-9;
 
@@ -13,11 +20,13 @@ const dateFr = (iso: string) => iso.split('-').reverse().join('/');
  * Une même action détenue dans deux comptes donne deux positions distinctes,
  * chacune avec son PRU (c'est ainsi que l'impôt les traite).
  */
-export function calculerPositions(transactions: Transaction[], cours: Cours): Position[] {
+export function calculerPositions(transactions: Transaction[], cours: Cours, devises?: ContexteDevises): Position[] {
   const tri = transactions
     .filter(estOperationTitre)
     .sort((a, b) => a.date.localeCompare(b.date) || ordre(a) - ordre(b));
   const parCle = new Map<string, Position>();
+  // Coût en dollars (chaque achat au taux de son jour), pour les actions cotées en dollars.
+  const coutDevise = new Map<string, number | null>();
 
   for (const t of tri) {
     const cle = `${t.compteId}|${t.ticker}`;
@@ -28,6 +37,8 @@ export function calculerPositions(transactions: Transaction[], cours: Cours): Po
     if (t.type === 'achat') {
       p.investi += t.quantite * t.prix + t.frais;
       p.quantite += t.quantite;
+      const cd = coutDevise.has(cle) ? coutDevise.get(cle)! : 0;
+      coutDevise.set(cle, cd != null && t.taux ? cd + (t.quantite * t.prix + t.frais) * t.taux : t.quantite > 0 ? null : cd);
     } else if (t.type === 'vente') {
       if (t.quantite > p.quantite + EPS) {
         throw new Error(
@@ -37,11 +48,14 @@ export function calculerPositions(transactions: Transaction[], cours: Cours): Po
       const pru = p.quantite > 0 ? p.investi / p.quantite : 0;
       const coutSorti = pru * t.quantite;
       p.plusValueRealisee += t.quantite * t.prix - t.frais - coutSorti;
+      const cd = coutDevise.get(cle);
+      if (cd != null && p.quantite > 0) coutDevise.set(cle, cd * (1 - t.quantite / p.quantite));
       p.investi -= coutSorti;
       p.quantite -= t.quantite;
       if (p.quantite < EPS) {
         p.quantite = 0;
         p.investi = 0;
+        coutDevise.set(cle, 0);
       }
     } else {
       p.dividendes += t.prix - t.frais;
@@ -51,18 +65,31 @@ export function calculerPositions(transactions: Transaction[], cours: Cours): Po
 
   return [...parCle.values()].map((p) => {
     const pru = p.quantite > 0 ? p.investi / p.quantite : 0;
+    const devise = devises?.deviseDe(p.ticker) ?? 'EUR';
     const c = cours[p.ticker];
-    const coursActuel = c != null && Number.isFinite(c) ? c : null;
+    const coursDevise = c != null && Number.isFinite(c) ? c : null;
+    const taux = devises?.tauxActuel ?? null;
+    // Le cours d'une action en dollars est tapé en dollars : on le convertit au taux du jour.
+    const coursActuel = coursDevise == null ? null : devise === 'EUR' ? coursDevise : taux ? coursDevise / taux : null;
     const valeur = coursActuel != null ? coursActuel * p.quantite : null;
     const plusValueLatente = valeur != null ? valeur - p.investi : null;
+    const cd = coutDevise.get(`${p.compteId}|${p.ticker}`);
+    const pruDevise = devise === 'USD' && cd != null && p.quantite > 0 ? cd / p.quantite : null;
+    // Part due à l'action : (valeur en $ − coût en $), convertie au taux du jour ; le reste vient du dollar.
+    const partAction =
+      pruDevise != null && coursDevise != null && taux ? ((coursDevise - pruDevise) * p.quantite) / taux : null;
     return {
       ...p,
       pru,
       coursActuel,
       valeur,
       plusValueLatente,
-      plusValueLatentePct:
-        plusValueLatente != null && p.investi > 0 ? plusValueLatente / p.investi : null,
+      plusValueLatentePct: plusValueLatente != null && p.investi > 0 ? plusValueLatente / p.investi : null,
+      devise,
+      coursDevise: devise === 'EUR' ? coursActuel : coursDevise,
+      pruDevise,
+      partAction,
+      partDevise: partAction != null && plusValueLatente != null ? plusValueLatente - partAction : null,
     };
   });
 }
@@ -101,6 +128,11 @@ function nouvellePosition(t: Transaction): Position {
     plusValueLatentePct: null,
     plusValueRealisee: 0,
     dividendes: 0,
+    devise: 'EUR',
+    coursDevise: null,
+    pruDevise: null,
+    partAction: null,
+    partDevise: null,
   };
 }
 

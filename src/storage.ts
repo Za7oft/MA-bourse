@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Compte, Cours, Transaction } from './types';
+import type { Compte, Cours, Devise, Transaction } from './types';
 import type { Parametres } from './frais';
 
 export interface Donnees {
@@ -9,6 +9,8 @@ export interface Donnees {
   cours: Cours;
   /** Réglages : frais par défaut, taux de taxe… (absents des anciennes sauvegardes). */
   parametres?: Parametres;
+  /** Monnaie de cotation choisie pour certaines actions (sinon devinée d'après le code). */
+  devises?: Record<string, Devise>;
 }
 
 /** Les données restent sous cette clé quelle que soit leur version (la conversion se fait à la lecture). */
@@ -100,7 +102,7 @@ export function demanderStockagePersistant() {
  * Les sauvegardes d'avant les comptes (version 1) sont rattachées à un compte « Compte principal ».
  */
 export function valider(x: unknown): Donnees {
-  const d = x as { transactions?: unknown; cours?: unknown; comptes?: unknown; parametres?: unknown };
+  const d = x as { transactions?: unknown; cours?: unknown; comptes?: unknown; parametres?: unknown; devises?: unknown };
   if (!d || !Array.isArray(d.transactions) || typeof d.cours !== 'object' || d.cours === null) {
     throw new Error('Ce fichier n’est pas une sauvegarde de Ma Bourse.');
   }
@@ -116,6 +118,7 @@ export function valider(x: unknown): Donnees {
     transactions: transactions.map((t) => ({ ...t, compteId: t.compteId || parDefaut })),
     cours: d.cours as Cours,
     ...(d.parametres && typeof d.parametres === 'object' ? { parametres: d.parametres as Parametres } : {}),
+    ...(d.devises && typeof d.devises === 'object' ? { devises: d.devises as Record<string, Devise> } : {}),
   };
 }
 

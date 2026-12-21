@@ -32,6 +32,9 @@ export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, co
   const [frais, setFrais] = useState(texte(t.frais) || '0');
   const [fraisTouches, setFraisTouches] = useState(t.frais > 0);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Action en dollars : taux de change du jour de l'opération.
+  const [taux, setTaux] = useState(t.taux != null ? texte(t.taux) : '');
+  const [tauxTouche, setTauxTouche] = useState(false);
 
   const changerQuantite = (v: string) => {
     setQuantite(v);
@@ -49,6 +52,10 @@ export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, co
     if (!(p >= 0)) return setErreur('Prix invalide.');
     if (!(f >= 0)) return setErreur('Frais invalides.');
     const dateChangee = date !== t.date;
+    const tx = num(taux);
+    if (t.taux != null && tauxTouche && !(tx > 0)) return setErreur('Taux de change invalide.');
+    // Date changée sans taux tapé : le taux sera recherché à nouveau pour la nouvelle date.
+    const nouveauTaux = t.taux == null ? undefined : tauxTouche ? tx : dateChangee ? undefined : t.taux;
     const msg = onEnregistrer({
       ...t,
       date,
@@ -56,6 +63,7 @@ export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, co
       quantite: q,
       prix: p,
       frais: f,
+      taux: nouveauTaux,
     });
     setErreur(msg);
   };
@@ -95,6 +103,19 @@ export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, co
               onChange={(e) => {
                 setFrais(e.target.value);
                 setFraisTouches(true);
+              }}
+            />
+          </label>
+        )}
+        {t.taux != null && (
+          <label>
+            Taux (combien de $ pour 1 €)
+            <input
+              inputMode="decimal"
+              value={taux}
+              onChange={(e) => {
+                setTaux(e.target.value);
+                setTauxTouche(true);
               }}
             />
           </label>

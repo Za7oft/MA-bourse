@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { appliquerModifications, calculerPositions, calculerResume } from './portfolio';
 import {
   effacerTout,
@@ -12,7 +12,8 @@ import {
   useEtatSauvegarde,
   valider,
 } from './storage';
-import type { Compte, Position, Transaction } from './types';
+import type { Compte, Devise, Position, Transaction } from './types';
+import { tauxDuJourDe, useTauxActuel } from './taux';
 import { Resume } from './components/Resume';
 import { Positions } from './components/Positions';
 import { Repartition } from './components/Repartition';
@@ -35,13 +36,57 @@ export default function App() {
   const compteChoisi = comptes.find((c) => c.id === selection);
   const vueTous = !compteChoisi;
 
+  // Monnaie de cotation : celle choisie, sinon le dollar pour un code sans suffixe (action américaine).
+  const { taux: tauxActuel, erreur: erreurTaux } = useTauxActuel();
+  const deviseDe = useMemo(() => {
+    const isins = new Map(donnees.transactions.filter((t) => t.isin).map((t) => [t.ticker, t.isin]));
+    return (ticker: string): Devise =>
+      donnees.devises?.[ticker] ?? (placeDuCode(ticker, isins.get(ticker)) === 'usa' ? 'USD' : 'EUR');
+  }, [donnees.transactions, donnees.devises]);
+
   const { positions, erreur } = useMemo(() => {
     try {
-      return { positions: calculerPositions(donnees.transactions, donnees.cours), erreur: null };
+      return {
+        positions: calculerPositions(donnees.transactions, donnees.cours, { deviseDe, tauxActuel: tauxActuel?.taux ?? null }),
+        erreur: null,
+      };
     } catch (e) {
       return { positions: [] as Position[], erreur: (e as Error).message };
     }
-  }, [donnees]);
+  }, [donnees, deviseDe, tauxActuel]);
+
+  // Achats et ventes d'actions en dollars sans taux : on demande à la BCE le taux de leur jour.
+  const datesEssayees = useRef(new Set<string>());
+  useEffect(() => {
+    const manquants = donnees.transactions.filter(
+      (t) => (t.type === 'achat' || t.type === 'vente') && !t.taux && deviseDe(t.ticker) === 'USD' && !datesEssayees.current.has(t.date),
+    );
+    if (manquants.length === 0) return;
+    const dates = [...new Set(manquants.map((t) => t.date))];
+    dates.forEach((d) => datesEssayees.current.add(d));
+    (async () => {
+      const trouves = new Map<string, number>();
+      for (const d of dates) {
+        try {
+          trouves.set(d, (await tauxDuJourDe(d)).taux);
+        } catch {
+          /* hors connexion : on réessaiera à la prochaine ouverture */
+        }
+      }
+      if (trouves.size === 0) return;
+      setDonnees((prec) => ({
+        ...prec,
+        transactions: prec.transactions.map((t) =>
+          !t.taux && trouves.has(t.date) && (t.type === 'achat' || t.type === 'vente') && deviseDe(t.ticker) === 'USD'
+            ? { ...t, taux: trouves.get(t.date) }
+            : t,
+        ),
+      }));
+    })();
+  }, [donnees.transactions, deviseDe, setDonnees]);
+
+  const changerDevise = (ticker: string, devise: Devise) =>
+    setDonnees({ ...donnees, devises: { ...donnees.devises, [ticker]: devise } });
 
   const positionsVues = vueTous ? positions : positions.filter((p) => p.compteId === compteChoisi.id);
   const transactionsVues = vueTous
@@ -239,6 +284,9 @@ export default function App() {
             afficherCompte={vueTous}
             onCours={majCours}
             onModifier={modifier}
+            onDevise={changerDevise}
+            tauxActuel={tauxActuel}
+            erreurTaux={erreurTaux}
           />
           <Repartition positions={positionsVues} />
           <FormulaireTransaction
@@ -247,6 +295,7 @@ export default function App() {
             onAjout={ajouter}
             titresConnus={titresConnus}
             parametres={donnees.parametres}
+            deviseDe={deviseDe}
           />
           <Historique
             transactions={transactionsVues}
