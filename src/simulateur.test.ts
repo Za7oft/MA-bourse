@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   actionsRachetables,
   dividendeParAction,
+  lotsRestants,
   planDeVentes,
   prixPourRecuperer,
   prixRachatEquilibre,
@@ -71,5 +72,52 @@ describe('simulateur de vente', () => {
       '2026',
     );
     expect(d).toEqual({ brut: 2, net: 1.372 });
+  });
+});
+
+describe('impôt détaillé du simulateur (abattement, pertes)', () => {
+  const base = {
+    quantite: 20,
+    pru: 100,
+    investi: 2000,
+    typeCompte: 'CTO' as const,
+    tarif: sansFrais,
+    tauxTTF: 0,
+    tauxImpot: 0,
+    dividende: { brut: 0, net: 0 },
+  };
+  const lots = [
+    { date: '2010-01-01', quantite: 10 },
+    { date: '2020-01-01', quantite: 10 },
+  ];
+  it('abattement 65 % sur les actions de plus de 8 ans, vendues en premier', () => {
+    const c = { ...base, fiscal: { regime: 'bareme' as const, tmi: 11, lots, moinsValues: 0, dateVente: '2026-12-21' } };
+    const v = venteSimulee(c, 10, 200);
+    expect(v.plusValue).toBe(1000);
+    expect(v.abattement).toBe(650);
+    // 11 % de 350 + 18,6 % de 1000
+    expect(v.impot).toBe(224.5);
+  });
+  it('moins-values déduites, puis plus d’abattement pour les actions récentes', () => {
+    const c = { ...base, fiscal: { regime: 'flat' as const, tmi: 11, lots, moinsValues: 300, dateVente: '2026-12-21' } };
+    const [a, b] = planDeVentes(c, [
+      { quantite: 1, prix: 200 },
+      { quantite: 1, prix: 500 },
+    ]);
+    expect(a!.pertesDeduites).toBe(100);
+    expect(a!.impot).toBe(0);
+    expect(b!.pertesDeduites).toBe(200);
+    expect(b!.impot).toBe(62.8);
+  });
+  it('lots restants après une vente passée', () => {
+    const t = [
+      { id: '1', compteId: 'c', ticker: 'X', type: 'achat', date: '2010-01-01', quantite: 10, prix: 1, frais: 0 },
+      { id: '2', compteId: 'c', ticker: 'X', type: 'achat', date: '2020-01-01', quantite: 10, prix: 1, frais: 0 },
+      { id: '3', compteId: 'c', ticker: 'X', type: 'vente', date: '2021-01-01', quantite: 4, prix: 1, frais: 0 },
+    ] as never;
+    expect(lotsRestants(t, 'c', 'X')).toEqual([
+      { date: '2010-01-01', quantite: 6 },
+      { date: '2020-01-01', quantite: 10 },
+    ]);
   });
 });

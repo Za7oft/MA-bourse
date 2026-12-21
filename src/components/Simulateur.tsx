@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { euros, nombre, pourcent } from '../format';
 import { placeDuCode, tarifPour, type Parametres } from '../frais';
-import { TAUX_IR_FORFAITAIRE, TAUX_PRELEVEMENTS_SOCIAUX } from '../portfolio';
+import { calculerPlusValuesFiscales, TAUX_IR_FORFAITAIRE, TAUX_PRELEVEMENTS_SOCIAUX } from '../portfolio';
 import {
   actionsRachetables,
   dividendeParAction,
+  lotsRestants,
   planDeVentes,
   prixPourRecuperer,
   prixRachatEquilibre,
@@ -54,6 +55,15 @@ export function Simulateur({
   const ttf = transactions.some(
     (t) => t.compteId === p.compteId && t.ticker === p.ticker && t.type === 'achat' && t.ttf,
   );
+  // Pertes des années passées encore à déduire (estimation de l'application, modifiable).
+  const pvAnnees = cto ? calculerPlusValuesFiscales(transactions, [p.compteId]) : [];
+  const derniereAnnee = [...pvAnnees].sort((a, b) => b.annee.localeCompare(a.annee))[0];
+  const reportConnu = derniereAnnee ? derniereAnnee[regime === 'flat' ? 'pfu' : 'bareme'].reportRestant : 0;
+  const [moinsValuesTapees, setMoinsValuesTapees] = useState<string | null>(null);
+  const moinsValues = moinsValuesTapees != null ? Math.max(0, num(moinsValuesTapees) || 0) : reportConnu;
+  const lots = lotsRestants(transactions, p.compteId, p.ticker);
+  const lotsInconnus = lots.some((l) => l.inconnue);
+  const lotsAvant2018 = lots.filter((l) => !l.inconnue && l.date < '2018-01-01').reduce((s, l) => s + l.quantite, 0);
   const c: ContexteSimulation = {
     quantite: p.quantite,
     pru: p.pru,
@@ -63,6 +73,7 @@ export function Simulateur({
     tauxTTF: ttf ? (parametres?.tauxTTF ?? 0.4) : 0,
     tauxImpot: cto ? (regime === 'flat' ? tauxFlat : tauxBareme) : 0,
     dividende,
+    fiscal: cto ? { regime, tmi, lots, moinsValues, dateVente: new Date().toISOString().slice(0, 10) } : undefined,
   };
   const cours = p.devise === 'EUR' ? p.coursActuel : null;
 
@@ -111,8 +122,23 @@ export function Simulateur({
       pv: s.pv + e.plusValue,
       divNet: s.divNet + e.dividendesPerdusNet,
       divBrut: s.divBrut + e.dividendesPerdusBrut,
+      abattement: s.abattement + e.abattement,
+      pertes: s.pertes + e.pertesDeduites,
+      imposableBareme: s.imposableBareme + e.imposableBareme,
     }),
-    { q: 0, brut: 0, frais: 0, impot: 0, net: 0, pv: 0, divNet: 0, divBrut: 0 },
+    {
+      q: 0,
+      brut: 0,
+      frais: 0,
+      impot: 0,
+      net: 0,
+      pv: 0,
+      divNet: 0,
+      divBrut: 0,
+      abattement: 0,
+      pertes: 0,
+      imposableBareme: 0,
+    },
   );
   const derniere = faites[faites.length - 1];
   const prixMoyen = tot.q > 0 ? tot.brut / tot.q : 0;
@@ -149,9 +175,31 @@ export function Simulateur({
             <option value="flat">flat tax : {pct1(tauxFlat)}</option>
           </select>
         </label>
-      ) : (
-        <p className="sous">PEA : aucun impôt tant que l’argent reste dans le plan.</p>
+      ) : null}
+      {cto && (
+        <>
+          <label>
+            Moins-values à déduire (€)
+            <input
+              inputMode="decimal"
+              value={moinsValuesTapees ?? String(reportConnu).replace('.', ',')}
+              onChange={(e) => setMoinsValuesTapees(e.target.value)}
+            />
+          </label>
+          <p className="sous">
+            Pertes des années passées pas encore utilisées (rempli d’après vos ventes enregistrées, modifiable). Elles
+            sont déduites des plus-values du plan avant l’impôt ; une vente à perte dans le plan s’y ajoute.
+            {regime === 'bareme' &&
+              (lotsAvant2018 > 0
+                ? ` Abattement : vos ${nombre(lotsAvant2018)} actions achetées avant 2018 sont vendues en premier (règle fiscale) ; leur plus-value a un abattement de 50 % (2 à 8 ans) ou 65 % (plus de 8 ans) sur l’impôt, pas sur les 18,6 % de prélèvements sociaux.`
+                : ' Pas d’abattement : aucune action de cette ligne n’a été achetée avant 2018.')}
+            {regime === 'bareme' &&
+              lotsInconnus &&
+              ' Attention : certaines dates d’achat sont inconnues (« avant 2026 ») ; pas d’abattement compté pour elles.'}
+          </p>
+        </>
       )}
+      {!cto && <p className="sous">PEA : aucun impôt tant que l’argent reste dans le plan.</p>}
 
       <h4>1. Récupérer ma mise</h4>
       <div className="ligne-champs">
@@ -310,6 +358,22 @@ export function Simulateur({
               {euros(tot.pv)} avant impôt, <strong>{euros(tot.pv - tot.impot)} après impôt</strong>. Argent encaissé :{' '}
               {euros(tot.net)} (mise récupérée + plus-value après impôt).
             </li>
+            {cto && (tot.abattement > 0 || tot.pertes > 0) && (
+              <li>
+                {tot.pertes > 0 && `Moins-values déduites : ${euros(tot.pertes)}. `}
+                {tot.abattement > 0 &&
+                  `Abattement pour les actions d’avant 2018 : ${euros(tot.abattement)} (non imposés à l’impôt sur le revenu).`}
+              </li>
+            )}
+            {cto && regime === 'bareme' && tot.imposableBareme > 0 && (
+              <li>
+                Attention à la tranche : <strong>{euros(tot.imposableBareme)}</strong> s’ajoutent à vos revenus
+                imposables de l’année de la vente (avec vos autres plus-values et dividendes). Si cela vous fait
+                dépasser la limite de votre tranche ({tmi} %), la partie au-dessus est imposée au taux suivant et le
+                calcul ci-dessus est trop bas. Vérifiez sur le simulateur d’impots.gouv.fr ; sinon, comparez avec la
+                flat tax.
+              </li>
+            )}
             <li>
               Coût immédiat : <strong>{euros(coutImmediat)}</strong> (impôt {euros(tot.impot)} + frais{' '}
               {euros(tot.frais)}).

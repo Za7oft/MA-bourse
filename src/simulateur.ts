@@ -1,5 +1,6 @@
 // Simulateur de vente : récupérer sa mise, dividendes perdus, rachat si le cours baisse.
 import { calculerFrais, type Tarif } from './frais';
+import { TAUX_IR_FORFAITAIRE, TAUX_PRELEVEMENTS_SOCIAUX, tauxAbattement } from './portfolio';
 import type { Transaction, TypeCompte } from './types';
 
 const arrondi = (x: number) => Math.round(x * 100) / 100;
@@ -20,6 +21,35 @@ export interface ContexteSimulation {
   tauxImpot: number;
   /** Dividende annuel par action, brut et net reçu (d'après l'année de référence). */
   dividende: { brut: number; net: number };
+  /**
+   * Calcul détaillé de l'impôt (compte-titres) : remplace tauxImpot.
+   * Abattement pour durée de détention au barème (actions d'avant 2018, premières achetées vendues d'abord)
+   * et moins-values déduites.
+   */
+  fiscal?: {
+    regime: 'bareme' | 'flat';
+    /** Tranche d'imposition, en %. */
+    tmi: number;
+    /** Actions encore détenues, par date d'achat (les plus anciennes d'abord). */
+    lots: Lot[];
+    /** Moins-values à déduire des plus-values du plan. */
+    moinsValues: number;
+    /** Date de la vente (AAAA-MM-JJ), pour la durée de détention. */
+    dateVente: string;
+  };
+}
+
+export interface Lot {
+  date: string;
+  quantite: number;
+  /** Date d'achat inconnue (« avant 2026 ») : pas d'abattement compté. */
+  inconnue?: boolean;
+}
+
+/** Ce qui change d'une vente à la suivante dans un plan : actions restantes par date d'achat, pertes à déduire. */
+export interface EtatFiscal {
+  lots: Lot[];
+  pertes: number;
 }
 
 export interface VenteSimulee {
@@ -34,14 +64,56 @@ export interface VenteSimulee {
   /** Dividendes qui ne seront plus touchés chaque année. */
   dividendesPerdusNet: number;
   dividendesPerdusBrut: number;
+  /** Abattement pour durée de détention (barème). */
+  abattement: number;
+  /** Moins-values déduites de cette plus-value. */
+  pertesDeduites: number;
+  /** Plus-value ajoutée aux revenus imposés au barème (après pertes et abattement). */
+  imposableBareme: number;
+  etatApres: EtatFiscal | null;
 }
 
 /** Une vente de n actions au prix p (le PRU ne change pas quand on vend). */
-export function venteSimulee(c: ContexteSimulation, n: number, prix: number): VenteSimulee {
+export function venteSimulee(c: ContexteSimulation, n: number, prix: number, etat?: EtatFiscal): VenteSimulee {
   const brut = arrondi(n * prix);
   const frais = calculerFrais(brut, c.tarif, { achat: false, ttf: false, tauxTTF: 0 }).total;
   const plusValue = arrondi(brut - frais - n * c.pru);
-  const impot = c.typeCompte === 'CTO' ? arrondi(Math.max(0, plusValue) * c.tauxImpot) : 0;
+  let impot = c.typeCompte === 'CTO' ? arrondi(Math.max(0, plusValue) * c.tauxImpot) : 0;
+  let abattement = 0;
+  let pertesDeduites = 0;
+  let imposableBareme = 0;
+  let etatApres: EtatFiscal | null = null;
+  const f = c.fiscal;
+  if (c.typeCompte === 'CTO' && f) {
+    const e = etat ?? { lots: f.lots, pertes: f.moinsValues };
+    // Les actions vendues sont les plus anciennes (règle fiscale pour la durée de détention).
+    const lots = e.lots.map((l) => ({ ...l }));
+    let aPrendre = n;
+    let tauxMoyen = 0;
+    for (const l of lots) {
+      if (aPrendre <= 0) break;
+      const pris = Math.min(l.quantite, aPrendre);
+      tauxMoyen += l.inconnue ? 0 : (pris / n) * tauxAbattement(l.date, f.dateVente);
+      l.quantite -= pris;
+      aPrendre -= pris;
+    }
+    let pertes = e.pertes;
+    if (plusValue <= 0) {
+      impot = 0;
+      pertes = arrondi(pertes - plusValue);
+    } else {
+      pertesDeduites = Math.min(pertes, plusValue);
+      pertes = arrondi(pertes - pertesDeduites);
+      const imposable = plusValue - pertesDeduites;
+      if (f.regime === 'flat') impot = arrondi((imposable * (TAUX_IR_FORFAITAIRE + TAUX_PRELEVEMENTS_SOCIAUX)) / 100);
+      else {
+        abattement = arrondi(imposable * tauxMoyen);
+        imposableBareme = arrondi(imposable - abattement);
+        impot = arrondi((imposableBareme * f.tmi) / 100 + (imposable * TAUX_PRELEVEMENTS_SOCIAUX) / 100);
+      }
+    }
+    etatApres = { lots: lots.filter((l) => l.quantite > 0), pertes };
+  }
   return {
     quantite: n,
     prix,
@@ -52,6 +124,10 @@ export function venteSimulee(c: ContexteSimulation, n: number, prix: number): Ve
     net: arrondi(brut - frais - impot),
     dividendesPerdusNet: arrondi(n * c.dividende.net),
     dividendesPerdusBrut: arrondi(n * c.dividende.brut),
+    abattement,
+    pertesDeduites: arrondi(pertesDeduites),
+    imposableBareme,
+    etatApres,
   };
 }
 
@@ -114,6 +190,7 @@ export function planDeVentes(
 ): (EtapePlan | null)[] {
   let reste = c.quantite;
   let mise = c.investi;
+  let etat: EtatFiscal | null = null;
   const etapes: (EtapePlan | null)[] = [];
   for (const l of lignes) {
     const n = Math.min(l.quantite, reste);
@@ -121,7 +198,8 @@ export function planDeVentes(
       etapes.push(null);
       continue;
     }
-    const v = venteSimulee(c, n, l.prix);
+    const v = venteSimulee(c, n, l.prix, etat ?? undefined);
+    etat = v.etatApres;
     reste -= n;
     mise = arrondi(mise - v.net);
     etapes.push({ ...v, reste, miseRestante: mise });
@@ -155,4 +233,30 @@ export function dividendeParAction(
     }
   }
   return { brut: Math.round(brut * 10000) / 10000, net: Math.round(net * 10000) / 10000 };
+}
+
+/** Actions encore détenues, par date d'achat : les ventes passées ont pris les plus anciennes d'abord. */
+export function lotsRestants(transactions: Transaction[], compteId: string, ticker: string): Lot[] {
+  const propres = transactions
+    .filter((t) => t.compteId === compteId && t.ticker === ticker && (t.type === 'achat' || t.type === 'vente'))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.type === 'achat' ? -1 : 1));
+  const lots: Lot[] = [];
+  for (const t of propres) {
+    if (t.type === 'achat')
+      lots.push({
+        date: t.date,
+        quantite: t.quantite,
+        ...(t.dateApprox && !/^\d{4}$/.test(t.dateApprox.trim()) ? { inconnue: true } : {}),
+      });
+    else {
+      let q = t.quantite;
+      for (const l of lots) {
+        if (q <= 0) break;
+        const pris = Math.min(l.quantite, q);
+        l.quantite -= pris;
+        q -= pris;
+      }
+    }
+  }
+  return lots.filter((l) => l.quantite > 0);
 }
