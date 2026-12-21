@@ -1,22 +1,56 @@
-import { useState } from 'react';
-import type { Compte, Position } from '../types';
+import { Fragment, useState } from 'react';
+import type { Compte, Position, Transaction } from '../types';
 import { avisEligibilitePea } from '../comptes';
-import { euros, nombre, pourcent, signe } from '../format';
+import { detailPosition, type DetailPosition, type LigneAchat, type LigneVente } from '../portfolio';
+import { euros, nombre, pourcent, prixEuros, signe } from '../format';
+import { ChoixLignes, dateLigne } from './ChoixLignes';
 
 interface Props {
   positions: Position[];
+  transactions: Transaction[];
   comptes: Compte[];
   afficherCompte: boolean;
   onCours: (ticker: string, cours: number | null) => void;
-  onOuvrir: (p: Position) => void;
+  onModifier: (t: Transaction) => string | null;
 }
 
-export function Positions({ positions, comptes, afficherCompte, onCours, onOuvrir }: Props) {
+type TriPositions = 'tableau' | 'nom' | 'valeur';
+
+/** Une ligne affichée sous une action : un achat, une vente, ou une opération à compléter. */
+type Ligne =
+  | { sorte: 'achat'; t: Transaction; a: LigneAchat }
+  | { sorte: 'vente'; t: Transaction; v: LigneVente }
+  | { sorte: 'incomplete'; t: Transaction };
+
+const NB_COLONNES = 7;
+
+/**
+ * Positions : pour chaque action, une ligne de résumé puis toutes ses lignes d'achat et de vente,
+ * avec la plus-value au PRU (calcul des impôts) et par rapport à la ligne d'achat choisie.
+ */
+export function Positions({ positions, transactions, comptes, afficherCompte, onCours, onModifier }: Props) {
   const compte = (id: string) => comptes.find((c) => c.id === id);
   const [voirSoldees, setVoirSoldees] = useState(false);
-  const visibles = positions
-    .filter((p) => voirSoldees || p.quantite > 0)
-    .sort((a, b) => (b.valeur ?? b.investi) - (a.valeur ?? a.investi));
+  const avecTableau = transactions.some((t) => t.ordre != null);
+  const [triChoisi, setTri] = useState<TriPositions | null>(null);
+  const tri = triChoisi ?? (avecTableau ? 'tableau' : 'valeur');
+  const [enChoix, setEnChoix] = useState<string | null>(null);
+
+  const groupes = positions.map((p) => {
+    const d = detailPosition(transactions, p.compteId, p.ticker);
+    const propres = transactions.filter((t) => t.compteId === p.compteId && t.ticker === p.ticker);
+    const premierOrdre = Math.min(...propres.map((t) => t.ordre ?? Infinity));
+    return { p, d, premierOrdre, lignes: lignesDe(d, tri === 'tableau') };
+  });
+  const visibles = groupes
+    .filter(({ p, d }) => voirSoldees || p.quantite > 0 || d.incompletes.length > 0)
+    .sort((a, b) =>
+      tri === 'tableau'
+        ? a.premierOrdre - b.premierOrdre || a.p.ticker.localeCompare(b.p.ticker)
+        : tri === 'nom'
+          ? a.p.ticker.localeCompare(b.p.ticker)
+          : (b.p.valeur ?? b.p.investi) - (a.p.valeur ?? a.p.investi),
+    );
 
   if (positions.length === 0) {
     return (
@@ -31,66 +65,273 @@ export function Positions({ positions, comptes, afficherCompte, onCours, onOuvri
     <section>
       <div className="entete-section">
         <h2>Positions</h2>
+        <label className="choix-tri">
+          Trier
+          <select value={tri} onChange={(e) => setTri(e.target.value as TriPositions)}>
+            {avecTableau && <option value="tableau">comme mon tableau</option>}
+            <option value="nom">par nom</option>
+            <option value="valeur">par valeur</option>
+          </select>
+        </label>
         <label className="case">
           <input type="checkbox" checked={voirSoldees} onChange={(e) => setVoirSoldees(e.target.checked)} />
-          Afficher les lignes soldées
+          Afficher les actions entièrement vendues
         </label>
       </div>
-      <p className="sous astuce">Touchez une action pour voir ses lignes d’achat et de vente.</p>
       <div className="table-scroll">
-        <table>
+        <table className="table-positions">
           <thead>
             <tr>
-              <th>Titre</th>
+              <th>Ligne</th>
               <th className="num">Quantité</th>
-              <th className="num">PRU</th>
-              <th className="num">Cours actuel</th>
-              <th className="num">Valeur</th>
-              <th className="num">+/− latente</th>
-              <th className="num">+/− réalisée</th>
-              <th className="num">Dividendes</th>
+              <th className="num">Prix</th>
+              <th className="num">Frais</th>
+              <th className="num">Montant</th>
+              <th className="num">+/− au PRU</th>
+              <th className="num">+/− ligne choisie</th>
             </tr>
           </thead>
           <tbody>
-            {visibles.map((p) => (
-              <tr
-                key={`${p.compteId}|${p.ticker}`}
-                className={`cliquable ${p.quantite === 0 ? 'soldee' : ''}`}
-                onClick={() => onOuvrir(p)}
-              >
-                <td>
-                  <button className="lien-titre" onClick={() => onOuvrir(p)}>
-                    {p.ticker} ›
-                  </button>
-                  {compte(p.compteId)?.type === 'PEA' && avisEligibilitePea(p.isin).niveau === 'alerte' && (
-                    <span className="alerte-pea-icone" title="Cette valeur n’est en principe pas autorisée dans un PEA"> ⚠️</span>
-                  )}
-                  {p.nom && <div className="sous">{p.nom}</div>}
-                  {afficherCompte && <div className="sous">{compte(p.compteId)?.nom}</div>}
-                </td>
-                <td className="num">{nombre(p.quantite)}</td>
-                <td className="num">{p.quantite > 0 ? euros(p.pru) : '—'}</td>
-                <td className="num" onClick={(e) => e.stopPropagation()}>
-                  <ChampCours key={String(p.coursActuel)} valeur={p.coursActuel} onChange={(c) => onCours(p.ticker, c)} />
-                </td>
-                <td className="num">{euros(p.valeur)}</td>
-                <td className={`num ${signe(p.plusValueLatente)}`}>
-                  {euros(p.plusValueLatente)}
-                  <div className="sous">{pourcent(p.plusValueLatentePct)}</div>
-                </td>
-                <td className={`num ${signe(p.plusValueRealisee)}`}>{euros(p.plusValueRealisee)}</td>
-                <td className="num">{euros(p.dividendes)}</td>
-              </tr>
+            {visibles.map(({ p, d, lignes }) => (
+              <Fragment key={`${p.compteId}|${p.ticker}`}>
+                <tr className="ligne-action">
+                  <td colSpan={NB_COLONNES}>
+                    <ResumeAction
+                      p={p}
+                      d={d}
+                      compte={compte(p.compteId)}
+                      afficherCompte={afficherCompte}
+                      onCours={(c) => onCours(p.ticker, c)}
+                    />
+                  </td>
+                </tr>
+                {lignes.map((l) => (
+                  <Fragment key={l.t.id}>
+                    <LigneOperation
+                      l={l}
+                      cours={p.coursActuel}
+                      choixOuvert={enChoix === l.t.id}
+                      onChoisir={() => setEnChoix(enChoix === l.t.id ? null : l.t.id)}
+                    />
+                    {l.sorte === 'vente' && enChoix === l.t.id && (
+                      <tr className="ligne-choix">
+                        <td colSpan={NB_COLONNES}>
+                          <ChoixLignes
+                            vente={l.v}
+                            achats={d.achats}
+                            onAnnuler={() => setEnChoix(null)}
+                            onEnregistrer={(affectations) => {
+                              const err = onModifier({ ...l.t, affectations });
+                              if (!err) setEnChoix(null);
+                              return err;
+                            }}
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </Fragment>
             ))}
           </tbody>
         </table>
       </div>
+      <p className="sous note-positions">
+        Plus-value = (prix de vente × quantité − frais de vente) − (prix d’achat × quantité + frais d’achat). « Au PRU » :
+        calcul officiel des impôts sur un compte-titres (prix de revient moyen, frais compris). « Ligne choisie » : par
+        rapport aux lignes d’achat que vous avez choisies pour la vente (bouton « Choisir les lignes »), pour vous
+        repérer. Sur une ligne d’achat, c’est la plus-value latente des actions de cette ligne pas encore vendues, au
+        cours actuel.
+      </p>
     </section>
   );
 }
 
+/** Lignes d'une action : ordre du tableau d'origine, sinon ordre chronologique. */
+function lignesDe(d: DetailPosition, ordreTableau: boolean): Ligne[] {
+  const lignes: Ligne[] = [
+    ...d.achats.map((a) => ({ sorte: 'achat' as const, t: a.t, a })),
+    ...d.ventes.map((v) => ({ sorte: 'vente' as const, t: v.t, v })),
+    ...d.incompletes.map((t) => ({ sorte: 'incomplete' as const, t })),
+  ];
+  return lignes.sort(
+    (x, y) =>
+      (ordreTableau ? (x.t.ordre ?? Infinity) - (y.t.ordre ?? Infinity) : 0) ||
+      x.t.date.localeCompare(y.t.date) ||
+      (x.t.type === 'achat' ? 0 : 1) - (y.t.type === 'achat' ? 0 : 1),
+  );
+}
+
+function ResumeAction({
+  p,
+  d,
+  compte,
+  afficherCompte,
+  onCours,
+}: {
+  p: Position;
+  d: DetailPosition;
+  compte?: Compte;
+  afficherCompte: boolean;
+  onCours: (c: number | null) => void;
+}) {
+  const pvLignes = d.ventes.reduce((s, v) => s + (v.plusValueLignes ?? 0), 0);
+  const ventesChoisies = d.ventes.filter((v) => v.plusValueLignes != null).length;
+  return (
+    <div className="resume-action">
+      <div className="resume-action-titre">
+        <strong>{p.ticker}</strong>
+        {compte?.type === 'PEA' && avisEligibilitePea(p.isin).niveau === 'alerte' && (
+          <span title="Cette valeur n’est en principe pas autorisée dans un PEA"> ⚠️</span>
+        )}
+        {p.nom && <span className="sous"> {p.nom}</span>}
+        {afficherCompte && compte && <span className={`badge ${compte.type}`}>{compte.nom}</span>}
+      </div>
+      <div className="resume-action-chiffres">
+        <span>
+          <em>Détenues</em> {nombre(p.quantite)}
+        </span>
+        {p.quantite > 0 && (
+          <span>
+            <em>PRU</em> {prixEuros(p.pru)}
+          </span>
+        )}
+        <label>
+          <em>Cours</em> <ChampCours key={String(p.coursActuel)} valeur={p.coursActuel} onChange={onCours} />
+        </label>
+        {p.quantite > 0 && (
+          <span>
+            <em>Valeur</em> {euros(p.valeur)}
+          </span>
+        )}
+        {p.quantite > 0 && p.plusValueLatente != null && (
+          <span className={signe(p.plusValueLatente)}>
+            <em>Latente</em> {euros(p.plusValueLatente)} ({pourcent(p.plusValueLatentePct)})
+          </span>
+        )}
+        {d.ventes.length > 0 && (
+          <span className={signe(p.plusValueRealisee)}>
+            <em>Réalisée au PRU</em> {euros(p.plusValueRealisee)}
+          </span>
+        )}
+        {ventesChoisies > 0 && (
+          <span className={signe(pvLignes)}>
+            <em>
+              Réalisée lignes choisies
+              {ventesChoisies < d.ventes.length ? ` (${ventesChoisies} vente(s) sur ${d.ventes.length})` : ''}
+            </em>{' '}
+            {euros(pvLignes)}
+          </span>
+        )}
+        {p.dividendes !== 0 && (
+          <span>
+            <em>Dividendes</em> {euros(p.dividendes)}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function LigneOperation({
+  l,
+  cours,
+  choixOuvert,
+  onChoisir,
+}: {
+  l: Ligne;
+  cours: number | null;
+  choixOuvert: boolean;
+  onChoisir: () => void;
+}) {
+  const t = l.t;
+  const badge = (
+    <>
+      <span className={`badge ${t.type}`}>{t.type === 'achat' ? 'Achat' : 'Vente'}</span> {dateLigne(t)}
+    </>
+  );
+
+  if (l.sorte === 'incomplete') {
+    return (
+      <tr className="incomplete">
+        <td>{badge}</td>
+        <td data-label="Quantité" className="num sous">à saisir</td>
+        <td data-label="Prix" className="num">{prixEuros(t.prix)}</td>
+        <td data-label="Frais" className="num">—</td>
+        <td data-label="Montant" className="num">—</td>
+        <td data-label="+/− au PRU" className="num">—</td>
+        <td data-label="+/− ligne choisie" className="num">—</td>
+      </tr>
+    );
+  }
+
+  if (l.sorte === 'achat') {
+    const { coutUnitaire, vendues } = l.a;
+    const restantes = Math.max(0, t.quantite - vendues);
+    const latente = cours != null && restantes > 0 ? (cours - coutUnitaire) * restantes : null;
+    return (
+      <tr>
+        <td>{badge}</td>
+        <td data-label="Quantité" className="num">
+          {nombre(t.quantite)}
+          {vendues > 0 && (
+            <div className="sous">{restantes > 0 ? `dont ${nombre(vendues)} vendues` : 'toutes vendues'}</div>
+          )}
+        </td>
+        <td data-label="Prix" className="num">{prixEuros(t.prix)}</td>
+        <td data-label="Frais" className="num">{euros(t.frais)}</td>
+        <td data-label="Montant" className="num">{euros(t.quantite * t.prix + t.frais)}</td>
+        <td data-label="+/− au PRU" className="num">—</td>
+        <td data-label="+/− ligne choisie" className={`num ${signe(latente)}`}>
+          {latente != null && cours != null ? (
+            <>
+              {euros(latente)}
+              <div className="sous">{pourcent(cours / coutUnitaire - 1)}</div>
+            </>
+          ) : restantes === 0 ? (
+            <span className="sous">vendue</span>
+          ) : (
+            '—'
+          )}
+        </td>
+      </tr>
+    );
+  }
+
+  const { net, pru, plusValuePru, plusValueLignes, aRevoir, parts } = l.v;
+  return (
+    <tr className="ligne-vente">
+      <td>
+        {badge}
+        <div>
+          <button className="lien" onClick={onChoisir} aria-expanded={choixOuvert}>
+            {parts.length > 0 ? 'Changer les lignes' : 'Choisir les lignes'}
+          </button>
+        </div>
+      </td>
+      <td data-label="Quantité" className="num">{nombre(t.quantite)}</td>
+      <td data-label="Prix" className="num">{prixEuros(t.prix)}</td>
+      <td data-label="Frais" className="num">{euros(t.frais)}</td>
+      <td data-label="Montant" className="num">{euros(net)}</td>
+      <td data-label="+/− au PRU" className={`num ${signe(plusValuePru)}`}>
+        {euros(plusValuePru)}
+        <div className="sous">PRU {euros(pru)}</div>
+      </td>
+      <td data-label="+/− ligne choisie" className={`num ${signe(plusValueLignes)}`}>
+        {plusValueLignes != null ? euros(plusValueLignes) : <span className="sous">non choisie</span>}
+        {parts.map((x) => (
+          <div className="sous" key={x.achat.id}>
+            {nombre(x.quantite)} du {dateLigne(x.achat)}
+          </div>
+        ))}
+        {aRevoir && <div className="erreur">À revoir</div>}
+      </td>
+    </tr>
+  );
+}
+
 function ChampCours({ valeur, onChange }: { valeur: number | null; onChange: (c: number | null) => void }) {
-  const [texte, setTexte] = useState(valeur?.toString() ?? '');
+  const [texte, setTexte] = useState(valeur?.toString().replace('.', ',') ?? '');
   const valider = () => {
     const v = parseFloat(texte.replace(',', '.'));
     onChange(Number.isFinite(v) && v >= 0 ? v : null);

@@ -81,6 +81,8 @@ Application de suivi d'un portefeuille boursier (PEA, compte-titres), utilisée 
 
 ## Décisions prises
 
+- Positions : pour chaque action, un résumé puis **une ligne par achat et une ligne par vente**, visibles directement (pas de fiche à ouvrir), dans l'ordre du tableau de l'utilisatrice. Colonnes « +/− au PRU » (impôts) et « +/− ligne choisie ». C'est elle qui choisit les lignes d'achat de chaque vente (pas de choix automatique).
+
 - Code en React + TypeScript (Vite). Calculs dans `src/portfolio.ts`, testés avec `npm test`.
 - Téléphone Samsung : tester avec Samsung Internet (navigateur d'origine). Pas de Chrome.
 - Rappel de sauvegarde : bandeau quand des changements ne sont pas sauvegardés depuis 7 jours. La sauvegarde passe par le menu de partage d'Android (Drive, e-mail…), sinon par un téléchargement.

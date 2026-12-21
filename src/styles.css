@@ -187,20 +187,11 @@ tr.cliquable { cursor: pointer; }
 .astuce { margin: -4px 0 8px; }
 button.lien { background: none; border: 0; padding: 4px 0; color: var(--accent); text-decoration: underline; cursor: pointer; justify-self: start; }
 
-/* Fiche d'une action, en plein écran */
-body.fiche-ouverte { overflow: hidden; }
-.fiche { position: fixed; inset: 0; z-index: 20; background: var(--fond); overflow-y: auto; overscroll-behavior: contain; }
-.fiche-entete {
-  position: sticky; top: 0; z-index: 1; display: flex; gap: 12px; align-items: center;
-  padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top)); background: var(--carte); border-bottom: 1px solid var(--bord);
-}
-.fiche-entete h2 { margin: 0; }
-.fiche-corps { max-width: 760px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
 .lignes { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .lignes li { border: 1px solid var(--bord); border-radius: 10px; padding: 10px; display: grid; gap: 4px; background: var(--carte); }
 .ligne-haut { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-variant-numeric: tabular-nums; }
 
-/* Fiche : plus-value d'une vente, et choix des lignes d'achat */
+/* Choix des lignes d'achat d'une vente */
 .pv-ligne { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-size: .9rem; }
 .parts { margin: 0; padding-left: 18px; font-size: .82rem; color: var(--doux); }
 .boutons-ligne { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
@@ -211,3 +202,30 @@ body.fiche-ouverte { overflow: hidden; }
 .lignes .parts li { display: list-item; border: 0; padding: 2px 0; background: none; border-radius: 0; }
 .choix-ligne { grid-template-columns: minmax(0, 1fr) auto; border: 1px solid var(--bord); border-radius: 8px; padding: 8px; }
 .choix-ligne > div { grid-column: 1 / -1; }
+
+/* Positions : un résumé par action, puis ses lignes d'achat et de vente */
+.table-positions tr.ligne-action td { background: color-mix(in srgb, var(--accent) 7%, var(--carte)); border-top: 2px solid var(--bord); padding-top: 10px; }
+.resume-action { display: grid; gap: 6px; position: sticky; left: 0; max-width: calc(100vw - 60px); }
+.resume-action-titre { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.resume-action-titre strong { font-size: 1.05rem; }
+.resume-action-chiffres { display: flex; flex-wrap: wrap; gap: 4px 16px; font-variant-numeric: tabular-nums; font-size: .9rem; }
+.resume-action-chiffres em { font-style: normal; color: var(--doux); font-size: .8rem; margin-right: 2px; }
+.resume-action-chiffres .champ-cours { width: 6em; }
+.table-positions td:first-child { white-space: nowrap; }
+.table-positions tr.ligne-choix td { background: var(--fond); }
+.note-positions { margin: 10px 0 0; }
+
+/* Téléphone : chaque ligne d'achat ou de vente tient sur trois rangées, sans défilement horizontal */
+@media (max-width: 600px) {
+  .table-positions thead { display: none; }
+  .table-positions, .table-positions tbody { display: block; }
+  .table-positions tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 8px; padding: 8px 4px; border-bottom: 1px solid var(--bord); }
+  .table-positions tr.ligne-action, .table-positions tr.ligne-choix { display: block; padding: 0; }
+  .table-positions td { display: block; border: 0; padding: 0; white-space: normal; }
+  .table-positions tr:not(.ligne-action):not(.ligne-choix) td:first-child { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .table-positions tr:not(.ligne-action):not(.ligne-choix) td:first-child > div { margin-left: auto; }
+  .table-positions td[data-label] { text-align: left; }
+  .table-positions td[data-label]::before { content: attr(data-label); display: block; font-size: .72rem; color: var(--doux); }
+  .table-positions tr.ligne-action td, .table-positions tr.ligne-choix td { padding: 10px 4px; }
+  .resume-action { position: static; max-width: none; }
+}

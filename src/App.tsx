@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { appliquerModifications, calculerPositions, calculerResume } from './portfolio';
 import {
   effacerTout,
@@ -20,7 +20,6 @@ import { FormulaireTransaction } from './components/FormulaireTransaction';
 import { Historique } from './components/Historique';
 import { Comptes } from './components/Comptes';
 import { ACompleter } from './components/ACompleter';
-import { FicheAction } from './components/FicheAction';
 
 const TOUS = 'tous';
 
@@ -80,23 +79,6 @@ export default function App() {
     if (r.transactions !== donnees.transactions) setDonnees({ ...donnees, transactions: r.transactions });
     return r.erreurs;
   };
-
-  // Fiche d'une action, ouverte en touchant une position. Le bouton « retour » du téléphone la ferme.
-  const [fiche, setFiche] = useState<string | null>(null);
-  const ouvrirFiche = (p: Position) => {
-    history.pushState({ fiche: true }, '');
-    setFiche(`${p.compteId}|${p.ticker}`);
-  };
-  const fermerFiche = useCallback(() => {
-    if (history.state?.fiche) history.back();
-    else setFiche(null);
-  }, []);
-  useEffect(() => {
-    const retour = () => setFiche(null);
-    window.addEventListener('popstate', retour);
-    return () => window.removeEventListener('popstate', retour);
-  }, []);
-  const positionFiche = fiche ? positions.find((p) => `${p.compteId}|${p.ticker}` === fiche) : undefined;
 
   const supprimer = (id: string) =>
     setDonnees({ ...donnees, transactions: donnees.transactions.filter((t) => t.id !== id) });
@@ -226,16 +208,15 @@ export default function App() {
         <>
           <ACompleter transactions={transactionsVues} onEnregistrer={modifierLot} />
           <Resume r={resume} />
-          <div className="grille">
-            <Positions
-              positions={positionsVues}
-              comptes={comptes}
-              afficherCompte={vueTous}
-              onCours={majCours}
-              onOuvrir={ouvrirFiche}
-            />
-            <Repartition positions={positionsVues} />
-          </div>
+          <Positions
+            positions={positionsVues}
+            transactions={transactionsVues}
+            comptes={comptes}
+            afficherCompte={vueTous}
+            onCours={majCours}
+            onModifier={modifier}
+          />
+          <Repartition positions={positionsVues} />
           <FormulaireTransaction
             comptes={comptes}
             compteParDefaut={compteChoisi?.id ?? comptes[0].id}
@@ -259,16 +240,6 @@ export default function App() {
         onSupprimer={supprimerCompte}
         onToutEffacer={toutEffacer}
       />
-
-      {positionFiche && (
-        <FicheAction
-          position={positionFiche}
-          compte={comptes.find((c) => c.id === positionFiche.compteId)}
-          transactions={donnees.transactions}
-          onFermer={fermerFiche}
-          onModifier={modifier}
-        />
-      )}
 
       <footer>
         Vos données restent uniquement sur cet appareil.{' '}
