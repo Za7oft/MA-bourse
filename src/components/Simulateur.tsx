@@ -169,7 +169,7 @@ export function Simulateur({
           {vObj && nObj
             ? `Vendre ${nombre(nObj)} actions : ${euros(vObj.net)} vous restent (frais ${euros(vObj.frais)}, impôt ${euros(vObj.impot)}). Il vous en reste ${nombre(p.quantite - nObj)}${
                 dividende.net > 0
-                  ? ` ; vous ne toucherez plus ${euros(vObj.dividendesPerdusNet)} de dividendes nets par an`
+                  ? ` ; vous ne toucherez plus ${euros(vObj.dividendesPerdusNet)} de dividendes nets par an, il vous en restera ${euros((p.quantite - nObj) * dividende.net)} net (${euros((p.quantite - nObj) * dividende.brut)} brut)`
                   : ''
               }.`
             : `Impossible à ce prix, même en vendant toutes vos actions.`}
@@ -184,7 +184,8 @@ export function Simulateur({
                 <th className="num">Prix</th>
                 <th className="num">À vendre</th>
                 <th className="num">Il reste</th>
-                <th className="num">Dividendes perdus / an</th>
+                <th className="num">Dividendes perdus / an (net)</th>
+                <th className="num">Dividendes gardés / an</th>
               </tr>
             </thead>
             <tbody>
@@ -198,6 +199,11 @@ export function Simulateur({
                     <td className="num">{n ?? '—'}</td>
                     <td className="num">{n ? nombre(p.quantite - n) : '—'}</td>
                     <td className="num">{n ? euros(n * dividende.net) : '—'}</td>
+                    <td className="num">
+                      {n
+                        ? `${euros((p.quantite - n) * dividende.brut)} brut · ${euros((p.quantite - n) * dividende.net)} net`
+                        : '—'}
+                    </td>
                   </tr>
                 );
               })}
@@ -239,7 +245,8 @@ export function Simulateur({
               <th className="num">Encaissé (après frais et impôt)</th>
               <th className="num">Il reste</th>
               <th className="num">Mise pas encore récupérée</th>
-              <th className="num">Dividendes perdus / an</th>
+              <th className="num">Dividendes perdus / an (net)</th>
+              <th className="num">Dividendes gardés / an</th>
             </tr>
           </thead>
           <tbody>
@@ -276,6 +283,9 @@ export function Simulateur({
                     {e ? (e.miseRestante > 0 ? euros(e.miseRestante) : `0 € (+${euros(-e.miseRestante)} en plus)`) : ''}
                   </td>
                   <td className="num">{e ? euros(e.dividendesPerdusNet) : ''}</td>
+                  <td className="num">
+                    {e ? `${euros(e.reste * dividende.brut)} brut · ${euros(e.reste * dividende.net)} net` : ''}
+                  </td>
                 </tr>
               );
             })}
