@@ -25,6 +25,7 @@ describe('cours par Google Sheets', () => {
       noms: {},
       presents: ['AAPL', 'AI.PA', 'X.PA', 'Y.PA'],
       virgule: true,
+      avecNoms: false,
     });
   });
 
@@ -34,6 +35,7 @@ describe('cours par Google Sheets', () => {
       noms: { AAPL: 'Apple Inc', 'AI.PA': "L'Air Liquide S.A." },
       presents: ['AAPL', 'AI.PA', 'X.PA', 'Y.PA'],
       virgule: true,
+      avecNoms: true,
     });
   });
 

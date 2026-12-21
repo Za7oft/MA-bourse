@@ -80,6 +80,8 @@ export function lireCase(csv: string): {
   noms: Record<string, string>;
   presents: string[];
   virgule: boolean;
+  /** true si la case vient de la formule avec les noms. */
+  avecNoms: boolean;
 } {
   let texte = csv.trim().split(/\r?\n/)[0] ?? '';
   if (texte.startsWith('"')) texte = texte.slice(1, texte.endsWith('"') ? -1 : undefined).replace(/""/g, '"');
@@ -103,7 +105,7 @@ export function lireCase(csv: string): {
   } else {
     for (const m of texte.matchAll(/([A-Z0-9][A-Z0-9.\-]*)=(\S*)/g)) lirePrix(m[1], m[2]);
   }
-  return { cours, noms, presents, virgule };
+  return { cours, noms, presents, virgule, avecNoms: texte.startsWith('v2~') };
 }
 
 export async function coursDeLaFeuille(lien: string): Promise<ReturnType<typeof lireCase>> {

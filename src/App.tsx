@@ -188,9 +188,15 @@ export default function App() {
       let recus: Record<string, CoursRecu> = {};
       let erreurs: Record<string, string> = {};
       let reste = codesSuivis;
+      let noteNoms = '';
       if (feuilleGoogle) {
         try {
           const g = await coursDeLaFeuille(feuilleGoogle);
+          noteNoms = !g.avecNoms
+            ? ' Noms des valeurs : la feuille Google a encore l’ancienne formule (elle doit commencer par ="v2").'
+            : Object.keys(g.noms).length === 0
+              ? ' Google n’a donné aucun nom de valeur.'
+              : ` ${Object.keys(g.noms).length} noms de valeurs lus.`;
           if (Object.keys(g.noms).length > 0) setDonnees((prec) => ({ ...prec, noms: { ...prec.noms, ...g.noms } }));
           const maintenant = Date.now();
           for (const code of codesSuivis) {
@@ -241,7 +247,7 @@ export default function App() {
       const n = Object.keys(recus).length;
       setEtatCours({
         enCours: false,
-        message: `${n} cours mis à jour à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.`,
+        message: `${n} cours mis à jour à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.${noteNoms}`,
         erreurs,
       });
     } catch (e) {
