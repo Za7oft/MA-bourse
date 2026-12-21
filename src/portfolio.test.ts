@@ -430,3 +430,28 @@ describe('impôts des dividendes', () => {
     expect(i.bareme.solde).toBe(-78.8);
   });
 });
+
+describe('gainAnnuelCto', () => {
+  it('plus-value et dividendes, brut et net', async () => {
+    const { gainAnnuelCto } = await import('./portfolio');
+    const t = (id: string, type: Transaction['type'], date: string, quantite: number, prix: number, frais: number) =>
+      ({ id, compteId: 'cto', ticker: 'X.PA', nom: '', type, date, quantite, prix, frais }) as Transaction;
+    const g = gainAnnuelCto(
+      [
+        t('a', 'achat', '2025-01-02', 20, 100, 0),
+        t('v', 'vente', '2026-03-01', 10, 150, 0),
+        t('d', 'dividende', '2026-05-01', 0, 100, 31.4),
+      ],
+      ['cto'],
+      '2026',
+      11,
+    );
+    expect(g.plusValue).toBe(500);
+    expect(g.brut).toBe(600);
+    expect(g.investi).toBe(1000);
+    // Flat tax : 500 − 157 + 68,6 − 0
+    expect(g.netFlat).toBe(411.6);
+    // Barème 11 % : 500 − (55 + 93) + 68,6 − (6,6 − 12,8)
+    expect(g.netBareme).toBe(426.8);
+  });
+});

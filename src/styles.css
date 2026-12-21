@@ -295,3 +295,7 @@ a.bouton {
 .retrouver-prix-panneau select, .retrouver-prix-panneau input { display: block; width: 100%; max-width: 100%; box-sizing: border-box; }
 .choix-tmi { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 0.9rem; margin-top: 6px; }
 .tuile.large { grid-column: 1 / -1; }
+
+.rouge { color: #c62828; }
+.explications { margin: 8px 0; }
+.explications summary { cursor: pointer; color: var(--texte-doux, #555); font-size: 0.9rem; padding: 6px 0; }

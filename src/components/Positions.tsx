@@ -57,10 +57,10 @@ export function Positions({
   onSupprimerValeur,
 }: Props) {
   const compte = (id: string) => comptes.find((c) => c.id === id);
-  const [voirSoldees, setVoirSoldees] = useState(false);
+  const [voirSoldees, setVoirSoldees] = useState(true);
   const avecTableau = transactions.some((t) => t.ordre != null);
   const [triChoisi, setTri] = useState<TriPositions | null>(null);
-  const tri = triChoisi ?? (avecTableau ? 'tableau' : 'valeur');
+  const tri = triChoisi ?? 'nom';
   const [enChoix, setEnChoix] = useState<string | null>(null);
 
   const groupes = positions.map((p) => {

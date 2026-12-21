@@ -589,3 +589,51 @@ export function impotDividendes(
     bareme: { impot: irBareme, solde: arrondiCts(irBareme - credit) },
   };
 }
+
+/**
+ * Ce que le compte-titres a rapporté dans l'année : plus-values réalisées (au PRU, frais déduits)
+ * et dividendes, avant impôts (brut) et après impôts (flat tax ou barème), en € et en %
+ * du montant investi (prix de revient des actions encore détenues sur le compte-titres).
+ */
+export function gainAnnuelCto(transactions: Transaction[], comptesCto: string[], annee: string, tmi: number) {
+  const tx = transactions.filter((t) => comptesCto.includes(t.compteId));
+  const pv = calculerPlusValuesFiscales(tx, comptesCto).find((x) => x.annee === annee);
+  const plusValue = pv?.plusValue ?? 0;
+  const impotPv = pv ? impotPlusValues(pv, tmi) : { flatTax: 0, bareme: 0 };
+  const div = calculerDividendes(tx).filter((d) => d.annee === annee);
+  const somme = (k: 'brut' | 'net' | 'brutAbattement' | 'brutSansAbattement' | 'retenueEtrangere') =>
+    div.reduce((s, d) => s + d[k], 0);
+  const dividendesBrut = somme('brut');
+  const dividendesNet = somme('net');
+  const impDiv = impotDividendes(
+    {
+      brutAbattement: somme('brutAbattement'),
+      brutSansAbattement: somme('brutSansAbattement'),
+      retenueEtrangere: somme('retenueEtrangere'),
+    },
+    tmi,
+  );
+  const investi = calculerPositions(tx, {})
+    .filter((p) => p.quantite > 0)
+    .reduce((s, p) => s + p.investi, 0);
+  const brut = arrondiCts(plusValue + dividendesBrut);
+  // Net : plus-value moins son impôt, dividendes nets reçus, plus ou moins la régularisation de l'an prochain.
+  const netFlat = arrondiCts(plusValue - impotPv.flatTax + dividendesNet - impDiv.flatTax.solde);
+  const netBareme = arrondiCts(plusValue - impotPv.bareme + dividendesNet - impDiv.bareme.solde);
+  const pct = (x: number) => (investi > 0 ? x / investi : null);
+  return {
+    plusValue,
+    dividendesBrut,
+    dividendesNet,
+    impotPvFlat: impotPv.flatTax,
+    impotPvBareme: impotPv.bareme,
+    investi,
+    brut,
+    netFlat,
+    netBareme,
+    pctBrut: pct(brut),
+    pctFlat: pct(netFlat),
+    pctBareme: pct(netBareme),
+    vide: !pv && div.length === 0,
+  };
+}

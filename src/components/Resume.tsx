@@ -5,6 +5,7 @@ import {
   calculerPlusValuesFiscales,
   impotDividendes,
   impotPlusValues,
+  gainAnnuelCto,
   TAUX_IR_FORFAITAIRE,
   TAUX_PRELEVEMENTS_SOCIAUX,
 } from '../portfolio';
@@ -133,6 +134,31 @@ export function Resume({
     }
     return { label: `Dividendes ${annee} (brut)`, valeur: euros(brut), lignes: texte, large: true };
   });
+  // Ce que le compte-titres a rapporté cette année, avant et après impôts.
+  const annee = String(new Date().getFullYear());
+  const gain = comptesCto.length ? gainAnnuelCto(transactions, comptesCto, annee, tmi) : null;
+  const pct = (x: number | null) => (x == null ? '' : ` (${pourcent(x)})`);
+  const tuileGain: Tuile[] =
+    gain && !gain.vide
+      ? [
+          {
+            label: `Gagné en ${annee} grâce au CTO`,
+            valeur: `${euros(gain.brut)} brut${pct(gain.pctBrut)}`,
+            cls: 'rouge',
+            large: true,
+            lignes: [
+              `Brut, avant impôts : plus-values ${euros(gain.plusValue)} (frais déduits) + dividendes ${euros(gain.dividendesBrut)} = ${euros(gain.brut)}${pct(gain.pctBrut)}`,
+              `Net après impôts, barème (tranche ${tmi} %) : ${euros(gain.netBareme)}${pct(gain.pctBareme)}`,
+              `Net après impôts, flat tax : ${euros(gain.netFlat)}${pct(gain.pctFlat)}`,
+              ...(gain.investi > 0
+                ? [
+                    `En % du montant investi sur le CTO (${euros(gain.investi)}, prix de revient des actions détenues). Estimation.`,
+                  ]
+                : []),
+            ],
+          },
+        ]
+      : [];
   const perfLatente = r.investi > 0 ? r.plusValueLatente / r.investi : null;
   const tuiles: Tuile[] = [
     { label: 'Valeur du portefeuille', valeur: euros(r.valeur) },
@@ -154,6 +180,7 @@ export function Resume({
       valeur: euros(r.fraisOperations + r.fraisCompte),
       detail: r.fraisCompte > 0 ? `dont ${euros(r.fraisCompte)} de frais de compte` : undefined,
     },
+    ...tuileGain,
     ...tuilesCessions,
     ...tuilesDividendes,
     ...(r.versements > 0 || r.retraits > 0
@@ -171,11 +198,11 @@ export function Resume({
       <div className="tuiles">
         {tuiles.map((t) => (
           <div className={`tuile ${t.large ? 'large' : ''}`} key={t.label}>
-            <div className="tuile-label">{t.label}</div>
+            <div className={`tuile-label ${t.cls === 'rouge' ? 'rouge' : ''}`}>{t.label}</div>
             <div className={`tuile-valeur ${t.cls ?? ''}`}>{t.valeur}</div>
             {t.detail && <div className={`tuile-detail ${t.cls ?? ''}`}>{t.detail}</div>}
             {t.lignes?.map((l) => (
-              <div className="tuile-detail" key={l}>
+              <div className={`tuile-detail ${t.cls === 'rouge' ? 'rouge' : ''}`} key={l}>
                 {l}
               </div>
             ))}
@@ -183,15 +210,22 @@ export function Resume({
         ))}
       </div>
       {plusValues.length > 0 && (
-        <p className="sous">
-          +/- values : estimation, pas un calcul fiscal officiel (comptes-titres seulement ; le PEA n’est pas imposé
-          tant que l’argent y reste). L’abattement (50 % de 2 à 8 ans, 65 % au-delà) ne concerne que les actions
-          achetées avant 2018 et seulement si vous choisissez le barème. Les pertes se déduisent des gains des 10 années
-          suivantes. Impôt : flat tax = 12,8 % d’impôt + 18,6 % de prélèvements sociaux ; barème = votre tranche sur la
-          plus-value après abattement + 18,6 % de prélèvements sociaux sur la plus-value sans abattement. « Il reste (=
-          gain final) » = plus-value de l’année (frais d’achat et de vente déjà déduits) moins l’impôt : ce que vous
-          gagnez vraiment.
-        </p>
+        <details className="explications">
+          <summary>Comment sont calculés les +/- values et les impôts ?</summary>
+          <p className="sous">
+            +/- values : estimation, pas un calcul fiscal officiel (comptes-titres seulement ; le PEA n’est pas imposé
+            tant que l’argent y reste). L’abattement (50 % de 2 à 8 ans, 65 % au-delà) ne concerne que les actions
+            achetées avant 2018 et seulement si vous choisissez le barème. Les pertes se déduisent des gains des 10
+            années suivantes. Impôt : flat tax = 12,8 % d’impôt + 18,6 % de prélèvements sociaux ; barème = votre
+            tranche sur la plus-value après abattement + 18,6 % de prélèvements sociaux sur la plus-value sans
+            abattement. « Il reste (= gain final) » = plus-value de l’année (frais d’achat et de vente déjà déduits)
+            moins l’impôt : ce que vous gagnez vraiment. Dividendes : sur un compte-titres, 12,8 % d’acompte d’impôt et
+            18,6 % de prélèvements sociaux sont prélevés au versement ; l’acompte (et l’impôt retenu à l’étranger) est
+            un crédit d’impôt déduit l’an prochain. Au barème, abattement de 40 % sur les dividendes ordinaires. La case
+            2OP (barème) vaut pour tous les revenus de placement à la fois. « Gagné grâce au CTO » = plus-values de
+            l’année + dividendes, avant ou après impôts, en % du prix de revient des actions détenues.
+          </p>
+        </details>
       )}
       {plusValues.length > 0 && (
         <label className="choix-tmi">

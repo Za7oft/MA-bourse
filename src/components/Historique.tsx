@@ -33,10 +33,17 @@ export function Historique({ transactions, comptes, afficherCompte, onSupprimer,
   const [filtre, setFiltre] = useState('');
   const [edition, setEdition] = useState<string | null>(null);
   const [tri, setTri] = useState<Tri>('date');
+  const [typeVu, setTypeVu] = useState<'tous' | 'achat' | 'vente' | 'dividende' | 'compte'>('tous');
   const avecTableau = transactions.some((t) => t.ordre != null);
   const nomCompte = (id: string) => comptes.find((c) => c.id === id)?.nom ?? '?';
   const liste = trierOperations(
-    transactions.filter((t) => !filtre || `${t.ticker} ${t.nom} ${t.isin ?? ''}`.toLowerCase().includes(filtre.toLowerCase())),
+    transactions.filter(
+      (t) =>
+        (typeVu === 'tous' ||
+          t.type === typeVu ||
+          (typeVu === 'compte' && t.type !== 'achat' && t.type !== 'vente' && t.type !== 'dividende')) &&
+        (!filtre || `${t.ticker} ${t.nom} ${t.isin ?? ''}`.toLowerCase().includes(filtre.toLowerCase())),
+    ),
     tri,
     true,
   );
@@ -49,6 +56,16 @@ export function Historique({ transactions, comptes, afficherCompte, onSupprimer,
         <h2>Historique</h2>
         <div className="outils-historique">
           <ChoixTri tri={tri} onChange={setTri} avecTableau={avecTableau} />
+          <label className="choix-tri">
+            Voir
+            <select value={typeVu} onChange={(e) => setTypeVu(e.target.value as typeof typeVu)}>
+              <option value="tous">tout</option>
+              <option value="achat">les achats</option>
+              <option value="vente">les ventes</option>
+              <option value="dividende">les dividendes</option>
+              <option value="compte">versements, retraits, frais de compte</option>
+            </select>
+          </label>
           <input className="filtre" placeholder="Filtrer…" value={filtre} onChange={(e) => setFiltre(e.target.value)} />
         </div>
       </div>
