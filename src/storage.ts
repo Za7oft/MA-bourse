@@ -156,7 +156,10 @@ export function effacerTout() {
  */
 export async function partagerOuTelecharger(nom: string, contenu: string, type: string): Promise<boolean> {
   const fichier = new File([contenu], nom, { type });
-  if (navigator.canShare?.({ files: [fichier] })) {
+  // Sur un ordinateur (souris), on télécharge directement le fichier : le menu de partage de Windows
+  // ne permet pas de le ranger dans un dossier (Dropbox, Documents…).
+  const telephone = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  if (telephone && navigator.canShare?.({ files: [fichier] })) {
     try {
       await navigator.share({ files: [fichier], title: nom });
       return true;
