@@ -1,4 +1,5 @@
-import type { Compte, Resume as R, Transaction } from '../types';
+import type { Compte, Position, Resume as R, Transaction } from '../types';
+import { gainAnnuelPea, latenteApresImpot } from '../performance';
 import {
   calculerCessions,
   calculerDividendes,
@@ -23,12 +24,15 @@ interface Tuile {
 
 export function Resume({
   r,
+  positions,
   transactions,
   comptes,
   tmi,
   onTmi,
 }: {
   r: R;
+  /** Actions des comptes affichés, avec leur cours. */
+  positions: Position[];
   transactions: Transaction[];
   comptes: Compte[];
   /** Tranche d'imposition, en %. */
@@ -138,27 +142,68 @@ export function Resume({
   const annee = String(new Date().getFullYear());
   const gain = comptesCto.length ? gainAnnuelCto(transactions, comptesCto, annee, tmi) : null;
   const pct = (x: number | null) => (x == null ? '' : ` (${pourcent(x)})`);
-  const tuileGain: Tuile[] =
-    gain && !gain.vide
-      ? [
-          {
-            label: `Gagné en ${annee} grâce au CTO`,
-            valeur: `${euros(gain.brut)} brut${pct(gain.pctBrut)}`,
-            cls: 'rouge',
-            large: true,
-            lignes: [
-              `Brut, avant impôts : plus-values ${euros(gain.plusValue)} (frais déduits) + dividendes ${euros(gain.dividendesBrut)} = ${euros(gain.brut)}${pct(gain.pctBrut)}`,
-              `Net après impôts, barème (tranche ${tmi} %) : ${euros(gain.netBareme)}${pct(gain.pctBareme)}`,
-              `Net après impôts, flat tax : ${euros(gain.netFlat)}${pct(gain.pctFlat)}`,
-              ...(gain.investi > 0
-                ? [
-                    `En % du montant investi sur le CTO (${euros(gain.investi)}, prix de revient des actions détenues). Estimation.`,
-                  ]
-                : []),
-            ],
-          },
-        ]
-      : [];
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+  const pctDe = (x: number, base: number) => (base > 0 ? ` (${pourcent(x / base)})` : '');
+  const tuileGain: Tuile[] = [];
+  const posCto = positions.filter((p) => comptesCto.includes(p.compteId));
+  const latCto = posCto.length ? latenteApresImpot(posCto, transactions, 'CTO', tmi, { aujourdhui }) : null;
+  if (gain && (!gain.vide || latCto)) {
+    const inv = gain.investi;
+    tuileGain.push({
+      label: `Gagné en ${annee} grâce au CTO`,
+      valeur: `${euros(gain.brut)} brut${pct(gain.pctBrut)}`,
+      cls: 'rouge',
+      large: true,
+      lignes: [
+        `Brut, avant impôts : plus-values ${euros(gain.plusValue)} (frais déduits) + dividendes ${euros(gain.dividendesBrut)} = ${euros(gain.brut)}${pct(gain.pctBrut)}`,
+        `Net après impôts, barème (tranche ${tmi} %) : ${euros(gain.netBareme)}${pct(gain.pctBareme)}`,
+        `Net après impôts, flat tax : ${euros(gain.netFlat)}${pct(gain.pctFlat)}`,
+        ...(latCto
+          ? [
+              `Plus-value latente (actions gardées) : ${euros(latCto.pv)}${pctDe(latCto.pv, inv)} ; après impôt si tout était vendu aujourd’hui : barème ${euros(latCto.netBareme)}, flat tax ${euros(latCto.netFlat)}` +
+                (latCto.abattement > 0 ? ` (abattement actions d’avant 2018 : ${euros(latCto.abattement)})` : '') +
+                (latCto.pertesDeduites > 0 ? ` (moins-values déduites : ${euros(latCto.pertesDeduites)})` : ''),
+              `Total gagné cette année + latent, après impôts : barème ${euros(gain.netBareme + latCto.netBareme)}${pctDe(gain.netBareme + latCto.netBareme, inv)}, flat tax ${euros(gain.netFlat + latCto.netFlat)}${pctDe(gain.netFlat + latCto.netFlat, inv)}`,
+            ]
+          : []),
+        ...(inv > 0
+          ? [`En % du montant investi sur le CTO (${euros(inv)}, prix de revient des actions détenues). Estimation.`]
+          : []),
+      ],
+    });
+  }
+  const comptesPea = comptes.filter((c) => c.type === 'PEA');
+  const idsPea = comptesPea.map((c) => c.id);
+  const posPea = positions.filter((p) => idsPea.includes(p.compteId));
+  const gainPea = idsPea.length ? gainAnnuelPea(transactions, idsPea, annee) : null;
+  if (gainPea && (!gainPea.vide || posPea.length)) {
+    const cinqAns = `${Number(aujourdhui.slice(0, 4)) - 5}${aujourdhui.slice(4)}`;
+    const ancien = comptesPea.every((c) => c.dateOuverture && c.dateOuverture <= cinqAns);
+    const lat = latenteApresImpot(posPea, transactions, 'PEA', tmi, { aujourdhui, peaPlusDe5Ans: ancien });
+    const inv = gainPea.investi;
+    const tauxRetrait = ancien
+      ? '18,6 % de prélèvements sociaux (PEA de plus de 5 ans)'
+      : '31,4 % (PEA de moins de 5 ans)';
+    const brutTotal = gainPea.brut + lat.pv;
+    const netRetrait =
+      brutTotal -
+      Math.max(0, brutTotal) *
+        ((ancien ? TAUX_PRELEVEMENTS_SOCIAUX : TAUX_IR_FORFAITAIRE + TAUX_PRELEVEMENTS_SOCIAUX) / 100);
+    tuileGain.push({
+      label: `Gagné en ${annee} grâce au PEA`,
+      valeur: `${euros(gainPea.brut)}${pctDe(gainPea.brut, inv)}`,
+      cls: 'violet',
+      large: true,
+      lignes: [
+        `Plus-values ${euros(gainPea.plusValue)} (frais déduits) + dividendes ${euros(gainPea.dividendes)} = ${euros(gainPea.brut)}${pctDe(gainPea.brut, inv)}. Aucun impôt tant que l’argent reste dans le PEA.`,
+        `Plus-value latente (actions gardées) : ${euros(lat.pv)}${pctDe(lat.pv, inv)}`,
+        `Total gagné cette année + latent : ${euros(brutTotal)}${pctDe(brutTotal, inv)} ; si vous retiriez tout aujourd’hui (${tauxRetrait}, sur les gains) : environ ${euros(netRetrait)}${pctDe(netRetrait, inv)}`,
+        ...(inv > 0
+          ? [`En % du montant investi sur le PEA (${euros(inv)}, prix de revient des actions détenues). Estimation.`]
+          : []),
+      ],
+    });
+  }
   const perfLatente = r.investi > 0 ? r.plusValueLatente / r.investi : null;
   const tuiles: Tuile[] = [
     { label: 'Valeur du portefeuille', valeur: euros(r.valeur) },
@@ -198,11 +243,11 @@ export function Resume({
       <div className="tuiles">
         {tuiles.map((t) => (
           <div className={`tuile ${t.large ? 'large' : ''}`} key={t.label}>
-            <div className={`tuile-label ${t.cls === 'rouge' ? 'rouge' : ''}`}>{t.label}</div>
+            <div className={`tuile-label ${t.cls === 'rouge' || t.cls === 'violet' ? t.cls : ''}`}>{t.label}</div>
             <div className={`tuile-valeur ${t.cls ?? ''}`}>{t.valeur}</div>
             {t.detail && <div className={`tuile-detail ${t.cls ?? ''}`}>{t.detail}</div>}
             {t.lignes?.map((l) => (
-              <div className={`tuile-detail ${t.cls === 'rouge' ? 'rouge' : ''}`} key={l}>
+              <div className={`tuile-detail ${t.cls === 'rouge' || t.cls === 'violet' ? t.cls : ''}`} key={l}>
                 {l}
               </div>
             ))}

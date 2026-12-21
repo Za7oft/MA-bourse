@@ -300,6 +300,7 @@ a.bouton {
 .tuile.large { grid-column: 1 / -1; }
 
 .rouge { color: #c62828; }
+.violet { color: #7b1fa2; }
 .explications { margin: 8px 0; }
 .explications summary { cursor: pointer; color: var(--texte-doux, #555); font-size: 0.9rem; padding: 6px 0; }
 

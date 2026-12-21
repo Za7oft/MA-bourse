@@ -389,6 +389,7 @@ export default function App() {
           />
           <Resume
             r={resume}
+            positions={positionsVues}
             transactions={transactionsVues}
             comptes={comptes}
             tmi={donnees.parametres?.tmi ?? 30}
