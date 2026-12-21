@@ -76,6 +76,8 @@ Application de suivi d'un portefeuille boursier (PEA, compte-titres), utilisée 
 
 ## Questions en suspens
 
+- Cours automatiques : relais installé le 22/12/2026 (ma-bourse-nine.vercel.app), il répond, mais Yahoo refuse les demandes venant de Vercel (« trop de demandes »). À revoir si ça dure : autre source de cours (sans contourner les limites de Yahoo).
+
 - Mise en page : l'utilisatrice n'est pas convaincue par la disposition actuelle (boutons, champs) ; à revoir, peut-être avant les autres étapes.
 - Import des données existantes : elle a déjà ses données ailleurs et ne veut pas tout ressaisir. Format à connaître (tableur, fichier du site de ZA, PDF ?). Import fait sur le téléphone, sans que les données passent par Claude.
 
