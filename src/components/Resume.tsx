@@ -62,7 +62,7 @@ export function Resume({
     if (pv.pfu.reportUtilise > 0) lignesPv.push(`Pertes des années passées déduites : ${euros(pv.pfu.reportUtilise)}`);
     if (pv.pfu.imposable <= 0 && pv.bareme.imposable <= 0) lignesPv.push('Pas d’impôt cette année.');
     else {
-      const tauxFlat = String(TAUX_IR_FORFAITAIRE + TAUX_PRELEVEMENTS_SOCIAUX).replace('.', ',');
+      const tauxFlat = (TAUX_IR_FORFAITAIRE + TAUX_PRELEVEMENTS_SOCIAUX).toFixed(1).replace('.', ',');
       lignesPv.push(
         `Flat tax (${tauxFlat} %) : impôt ${euros(impots.flatTax)}, il reste (= gain final) ${resteApres(impots.flatTax)}`,
       );
