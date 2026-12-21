@@ -170,6 +170,7 @@ export function Positions({
                       onCours={(c) => onCours(p.ticker, c)}
                       onDevise={(dv) => onDevise(p.ticker, dv)}
                       info={infosCours[p.ticker]}
+                      taux={tauxActuel}
                       onSupprimer={() => {
                         const n = transactions.filter((t) => t.compteId === p.compteId && t.ticker === p.ticker).length;
                         if (
@@ -231,9 +232,9 @@ export function Positions({
         </table>
       </div>
       <p className="sous note-positions">
-        Plus-value = (prix de vente × quantité − frais de vente) − (prix d’achat × quantité + frais d’achat). « Au PRU » :
-        calcul officiel des impôts sur un compte-titres (prix de revient moyen, frais compris). « Ligne choisie » : par
-        rapport aux lignes d’achat que vous avez choisies pour la vente (bouton « Choisir les lignes »), pour vous
+        Plus-value = (prix de vente × quantité − frais de vente) − (prix d’achat × quantité + frais d’achat). « Au PRU »
+        : calcul officiel des impôts sur un compte-titres (prix de revient moyen, frais compris). « Ligne choisie » :
+        par rapport aux lignes d’achat que vous avez choisies pour la vente (bouton « Choisir les lignes »), pour vous
         repérer. Sur une ligne d’achat, c’est la plus-value latente des actions de cette ligne pas encore vendues, au
         cours actuel.
       </p>
@@ -264,8 +265,10 @@ function ResumeAction({
   onCours,
   onDevise,
   info,
+  taux,
   onSupprimer,
 }: {
+  taux?: TauxDate | null;
   onSupprimer: () => void;
   p: Position;
   d: DetailPosition;
@@ -287,7 +290,16 @@ function ResumeAction({
         )}
         {p.nom && <span className="sous"> {p.nom}</span>}
         {afficherCompte && compte && <span className={`badge ${compte.type}`}>{compte.nom}</span>}
-        <button className="lien supprimer-valeur" onClick={onSupprimer} title="Supprimer cette valeur et toutes ses lignes">
+        {usd && taux && (
+          <span className="taux-action" title="Taux de la Banque centrale européenne utilisé pour convertir">
+            {texteTaux(taux.taux)} ({taux.date.split('-').reverse().join('/')})
+          </span>
+        )}
+        <button
+          className="lien supprimer-valeur"
+          onClick={onSupprimer}
+          title="Supprimer cette valeur et toutes ses lignes"
+        >
           Supprimer
         </button>
       </div>
@@ -409,12 +421,24 @@ function LigneOperation({
     return (
       <tr className="incomplete">
         <td>{badge}</td>
-        <td data-label="Quantité" className="num sous">à saisir</td>
-        <td data-label="Prix" className="num">{prix}</td>
-        <td data-label="Frais" className="num">—</td>
-        <td data-label="Montant" className="num">—</td>
-        <td data-label="+/− au PRU" className="num">—</td>
-        <td data-label="+/− ligne choisie" className="num">—</td>
+        <td data-label="Quantité" className="num sous">
+          à saisir
+        </td>
+        <td data-label="Prix" className="num">
+          {prix}
+        </td>
+        <td data-label="Frais" className="num">
+          —
+        </td>
+        <td data-label="Montant" className="num">
+          —
+        </td>
+        <td data-label="+/− au PRU" className="num">
+          —
+        </td>
+        <td data-label="+/− ligne choisie" className="num">
+          —
+        </td>
       </tr>
     );
   }
@@ -432,10 +456,18 @@ function LigneOperation({
             <div className="sous">{restantes > 0 ? `dont ${nombre(vendues)} vendues` : 'toutes vendues'}</div>
           )}
         </td>
-        <td data-label="Prix" className="num">{prix}</td>
-        <td data-label="Frais" className="num">{euros(t.frais)}</td>
-        <td data-label="Montant" className="num">{euros(t.quantite * t.prix + t.frais)}</td>
-        <td data-label="+/− au PRU" className="num">—</td>
+        <td data-label="Prix" className="num">
+          {prix}
+        </td>
+        <td data-label="Frais" className="num">
+          {euros(t.frais)}
+        </td>
+        <td data-label="Montant" className="num">
+          {euros(t.quantite * t.prix + t.frais)}
+        </td>
+        <td data-label="+/− au PRU" className="num">
+          —
+        </td>
         <td data-label="+/− ligne choisie" className={`num ${signe(latente)}`}>
           {latente != null && cours != null ? (
             <>
@@ -466,10 +498,18 @@ function LigneOperation({
           </button>
         </div>
       </td>
-      <td data-label="Quantité" className="num">{nombre(t.quantite)}</td>
-      <td data-label="Prix" className="num">{prix}</td>
-      <td data-label="Frais" className="num">{euros(t.frais)}</td>
-      <td data-label="Montant" className="num">{euros(net)}</td>
+      <td data-label="Quantité" className="num">
+        {nombre(t.quantite)}
+      </td>
+      <td data-label="Prix" className="num">
+        {prix}
+      </td>
+      <td data-label="Frais" className="num">
+        {euros(t.frais)}
+      </td>
+      <td data-label="Montant" className="num">
+        {euros(net)}
+      </td>
       <td data-label="+/− au PRU" className={`num ${signe(plusValuePru)}`}>
         {euros(plusValuePru)}
         <div className="sous">PRU {euros(pru)}</div>
@@ -554,7 +594,12 @@ function RetrouverPrix({
       </label>
       <label>
         PRU affiché par le courtier (€)
-        <input inputMode="decimal" value={pruTexte} onChange={(e) => setPruTexte(e.target.value)} placeholder="ex. 20,50" />
+        <input
+          inputMode="decimal"
+          value={pruTexte}
+          onChange={(e) => setPruTexte(e.target.value)}
+          placeholder="ex. 20,50"
+        />
       </label>
       {pru > 0 && (
         <p className={prix == null ? 'erreur' : 'note'}>

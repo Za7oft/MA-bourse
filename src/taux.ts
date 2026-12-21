@@ -49,7 +49,9 @@ function lireCache(): Record<string, TauxDate> {
 export async function tauxDuJourDe(date: string): Promise<TauxDate> {
   const cache = lireCache();
   if (cache[date]) return cache[date];
-  const r = await fetch(`${URL_BCE}?startPeriod=${moinsJours(date, 10)}&endPeriod=${date}&format=csvdata&detail=dataonly`);
+  const r = await fetch(
+    `${URL_BCE}?startPeriod=${moinsJours(date, 10)}&endPeriod=${date}&format=csvdata&detail=dataonly`,
+  );
   if (!r.ok) throw new Error(`La Banque centrale européenne ne répond pas (${r.status}).`);
   const t = lireCsvBce(await r.text());
   if (!t) throw new Error(`Pas de taux publié autour du ${date}.`);
@@ -70,25 +72,35 @@ export function useTauxActuel(): { taux: TauxDate | null; erreur: string | null 
   });
   const [erreur, setErreur] = useState<string | null>(null);
   useEffect(() => {
-    let lu: { taux: TauxDate; le: number } | null = null;
-    try {
-      lu = JSON.parse(localStorage.getItem(CLE_JOUR) ?? 'null');
-    } catch {
-      /* rien */
-    }
-    if (lu && Date.now() - lu.le < 3 * 3600 * 1000) return;
-    // Les 10 derniers jours (le service ne répond pas toujours à « dernier taux ») : on garde le plus récent.
-    const aujourdhui = new Date().toISOString().slice(0, 10);
-    fetch(`${URL_BCE}?startPeriod=${moinsJours(aujourdhui, 10)}&endPeriod=${aujourdhui}&format=csvdata&detail=dataonly`)
-      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
-      .then((csv) => {
-        const t = lireCsvBce(csv);
-        if (!t) throw new Error('réponse illisible');
-        localStorage.setItem(CLE_JOUR, JSON.stringify({ taux: t, le: Date.now() }));
-        setTaux(t);
-        setErreur(null);
-      })
-      .catch(() => setErreur('Taux du jour indisponible (pas de connexion ?).'));
+    const charger = (delaiMin: number) => {
+      let lu: { taux: TauxDate; le: number } | null = null;
+      try {
+        lu = JSON.parse(localStorage.getItem(CLE_JOUR) ?? 'null');
+      } catch {
+        /* rien */
+      }
+      // Redemandé à chaque ouverture (seule la date est envoyée) ; le dernier taux connu reste affiché en attendant.
+      if (lu && Date.now() - lu.le < delaiMin) return;
+      // Les 10 derniers jours (le service ne répond pas toujours à « dernier taux ») : on garde le plus récent.
+      const aujourdhui = new Date().toISOString().slice(0, 10);
+      fetch(
+        `${URL_BCE}?startPeriod=${moinsJours(aujourdhui, 10)}&endPeriod=${aujourdhui}&format=csvdata&detail=dataonly`,
+      )
+        .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+        .then((csv) => {
+          const t = lireCsvBce(csv);
+          if (!t) throw new Error('réponse illisible');
+          localStorage.setItem(CLE_JOUR, JSON.stringify({ taux: t, le: Date.now() }));
+          setTaux(t);
+          setErreur(null);
+        })
+        .catch(() => setErreur('Taux du jour indisponible (pas de connexion ?).'));
+    };
+    charger(60 * 1000);
+    // Application rouverte sans être rechargée (téléphone) : on redemande si le taux a plus de 30 min.
+    const auRetour = () => document.visibilityState === 'visible' && charger(30 * 60 * 1000);
+    document.addEventListener('visibilitychange', auRetour);
+    return () => document.removeEventListener('visibilitychange', auRetour);
   }, []);
   return { taux, erreur };
 }

@@ -338,3 +338,5 @@ section > .titre-repliable { margin-bottom: 12px; }
 .contenu-repliable > section > h2:first-child,
 .contenu-repliable > section > .entete-section > h2 { display: none; }
 .contenu-repliable > section > .entete-section:has(> h2:only-child) { display: none; }
+.taux-action { margin-left: auto; font-size: 0.8rem; color: var(--doux); white-space: nowrap; }
+.taux-action + .supprimer-valeur { margin-left: 0.6rem; }
