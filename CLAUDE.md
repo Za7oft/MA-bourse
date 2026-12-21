@@ -59,7 +59,7 @@ Application de suivi d'un portefeuille boursier (PEA, compte-titres), utilisée 
   - En option : estimer l'impôt avec le taux du compte (PEA ou CTO).
   - Demande ajoutée le 20/12/2026 : plusieurs lignes de simulation côte à côte (au moins 3) pour une même action, chacune avec sa quantité et son prix de vente, affichant la plus-value brute et nette. Pouvoir les garder pour « planifier » ses ventes et y revenir.
 
-- [ ] **7. Performance et impôts**
+- [x] **7. Performance et impôts** — validée le 21/12/2026 (sans les cases à cocher dividendes/frais/impôts, jugées inutiles)
   - Performance par compte (PEA, CTO) et pour l'ensemble, en € et en %.
   - Interrupteurs pour inclure ou exclure : les dividendes ; les frais (frais d'ordre, de change, de compte) ; les impôts.
   - Séparer ce qui est encaissé (ventes faites, dividendes reçus) de ce qui est latent (actions encore détenues).
