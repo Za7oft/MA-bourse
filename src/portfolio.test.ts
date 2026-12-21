@@ -150,11 +150,50 @@ describe('reprendreQuantites', () => {
     });
     const anciennes = donnees('a', [3, 4, 0]);
     anciennes.transactions[1].date = '2025-06-01'; // date corrigée dans l'application
-    const { donnees: d, reprises } = reprendreQuantites(donnees('b', [0, 0, 0]), anciennes);
-    expect(reprises).toBe(2);
-    expect(d.transactions.map((t) => t.quantite)).toEqual([3, 4, 0]);
+    anciennes.transactions.push({
+      ...tx({ date: '2026-04-01', type: 'vente', ticker: 'X', quantite: 2, prix: 12, frais: 0 }),
+      compteId: 'a',
+      affectations: [{ achatId: anciennes.transactions[0].id, quantite: 2 }],
+    });
+    const nouvelles = donnees('b', [0, 0, 0]);
+    nouvelles.transactions.push({ ...tx({ date: '2026-04-01', type: 'vente', ticker: 'X', quantite: 0, prix: 12, frais: 0 }), compteId: 'b' });
+    const { donnees: d, reprises } = reprendreQuantites(nouvelles, anciennes);
+    expect(reprises).toBe(3);
+    expect(d.transactions.map((t) => t.quantite)).toEqual([3, 4, 0, 2]);
+    expect(d.transactions[3].affectations).toEqual([{ achatId: d.transactions[0].id, quantite: 2 }]);
     expect(d.transactions[0].frais).toBe(3);
     expect(d.transactions[0].compteId).toBe('b');
     expect(d.transactions[1].date).toBe('2025-06-01');
+  });
+});
+
+describe('plus-value par ligne d’achat choisie', () => {
+  const a1 = tx({ date: '2026-01-01', type: 'achat', ticker: 'X', quantite: 10, prix: 100, frais: 0 });
+  const a2 = tx({ date: '2026-02-01', type: 'achat', ticker: 'X', quantite: 10, prix: 140, frais: 0 });
+  const vente = (affectations: Transaction['affectations'], frais = 0) =>
+    tx({ date: '2026-03-01', type: 'vente', ticker: 'X', quantite: 10, prix: 150, frais, affectations });
+  const pv = (v: Transaction) => detailPosition([a1, a2, v], 'cto', 'X').ventes[0];
+
+  it('exemple de la feuille de route : +500 (1re ligne), +100 (2e ligne), +300 (PRU)', () => {
+    expect(pv(vente([{ achatId: a1.id, quantite: 10 }])).plusValueLignes).toBe(500);
+    expect(pv(vente([{ achatId: a2.id, quantite: 10 }])).plusValueLignes).toBe(100);
+    const v = pv(vente([{ achatId: a1.id, quantite: 5 }, { achatId: a2.id, quantite: 5 }]));
+    expect(v.plusValueLignes).toBe(300);
+    expect(v.plusValuePru).toBe(300);
+    expect(v.aRevoir).toBeNull();
+  });
+
+  it('compte les frais d’achat et de vente, au prorata pour une partie de ligne', () => {
+    const b = tx({ date: '2026-01-01', type: 'achat', ticker: 'X', quantite: 10, prix: 100, frais: 10 });
+    const v = tx({ date: '2026-03-01', type: 'vente', ticker: 'X', quantite: 4, prix: 150, frais: 2, affectations: [{ achatId: b.id, quantite: 4 }] });
+    const [l] = detailPosition([b, v], 'cto', 'X').ventes;
+    // (4 × 150 − 2) − (4 × 100 + 4 de frais d'achat) = 598 − 404
+    expect(l.plusValueLignes).toBeCloseTo(194);
+  });
+
+  it('signale un choix qui ne correspond pas à la vente', () => {
+    expect(pv(vente([{ achatId: a1.id, quantite: 6 }])).aRevoir).toMatch(/6 actions choisies pour une vente de 10/);
+    expect(pv(vente([{ achatId: 'disparu', quantite: 10 }])).aRevoir).toMatch(/n’existe plus/);
+    expect(pv(vente(undefined)).plusValueLignes).toBeNull();
   });
 });

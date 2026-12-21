@@ -148,8 +148,21 @@ export function appliquerModifications(
 
 export interface LigneAchat {
   t: Transaction;
-  /** Coût par action, frais inclus. */
+  /** Coût par action, frais d'achat inclus. */
   coutUnitaire: number;
+  /** Actions de cette ligne déjà rattachées à des ventes. */
+  vendues: number;
+}
+
+/** Part d'une vente rattachée à une ligne d'achat. */
+export interface PartVente {
+  achat: Transaction;
+  quantite: number;
+  /** Prix d'achat + part des frais d'achat, pour ces actions. */
+  cout: number;
+  /** Prix de vente − part des frais de vente, pour ces actions. */
+  net: number;
+  plusValue: number;
 }
 
 export interface LigneVente {
@@ -160,6 +173,12 @@ export interface LigneVente {
   net: number;
   /** Plus-value par rapport au PRU (calcul fiscal officiel du compte-titres). */
   plusValuePru: number;
+  /** Lignes d'achat choisies pour cette vente (vide si aucun choix). */
+  parts: PartVente[];
+  /** Plus-value par rapport aux lignes choisies (null si aucun choix). */
+  plusValueLignes: number | null;
+  /** Problème dans le choix (quantités qui ne correspondent plus, achat supprimé…). */
+  aRevoir: string | null;
 }
 
 export interface DetailPosition {
@@ -170,12 +189,19 @@ export interface DetailPosition {
   incompletes: Transaction[];
 }
 
-/** Toutes les lignes d'une action dans un compte, dans l'ordre chronologique. */
+const coutAchat = (a: Transaction, q: number) => q * a.prix + (a.frais * q) / a.quantite;
+
+/**
+ * Toutes les lignes d'une action dans un compte, dans l'ordre chronologique.
+ * Plus-value = (prix de vente × quantité − frais de vente) − (prix d'achat × quantité + frais d'achat).
+ * Quand une partie seulement d'une ligne est vendue, on prend la même part de ses frais.
+ */
 export function detailPosition(transactions: Transaction[], compteId: string, ticker: string): DetailPosition {
   const lignes = transactions
     .filter((t) => t.compteId === compteId && t.ticker === ticker && estOperationTitre(t))
     .sort((a, b) => a.date.localeCompare(b.date) || ordre(a) - ordre(b));
   const d: DetailPosition = { achats: [], ventes: [], dividendes: [], incompletes: [] };
+  const achats = new Map<string, LigneAchat>();
   let quantite = 0;
   let investi = 0;
   for (const t of lignes) {
@@ -186,11 +212,39 @@ export function detailPosition(transactions: Transaction[], compteId: string, ti
     } else if (t.type === 'achat') {
       quantite += t.quantite;
       investi += t.quantite * t.prix + t.frais;
-      d.achats.push({ t, coutUnitaire: (t.quantite * t.prix + t.frais) / t.quantite });
+      const l = { t, coutUnitaire: (t.quantite * t.prix + t.frais) / t.quantite, vendues: 0 };
+      achats.set(t.id, l);
+      d.achats.push(l);
     } else {
       const pru = quantite > 0 ? investi / quantite : 0;
       const net = t.quantite * t.prix - t.frais;
-      d.ventes.push({ t, pru, net, plusValuePru: net - pru * t.quantite });
+      const parts: PartVente[] = [];
+      let aRevoir: string | null = null;
+      for (const a of t.affectations ?? []) {
+        const l = achats.get(a.achatId);
+        if (!l) {
+          aRevoir = 'Une ligne d’achat choisie n’existe plus (ou est datée après la vente).';
+          continue;
+        }
+        l.vendues += a.quantite;
+        if (l.vendues > l.t.quantite + EPS) aRevoir = `La ligne d’achat du ${dateFr(l.t.date)} est vendue plus d’une fois.`;
+        const netPart = a.quantite * t.prix - (t.frais * a.quantite) / t.quantite;
+        const cout = coutAchat(l.t, a.quantite);
+        parts.push({ achat: l.t, quantite: a.quantite, cout, net: netPart, plusValue: netPart - cout });
+      }
+      const choisies = parts.reduce((s, x) => s + x.quantite, 0);
+      if (parts.length > 0 && !aRevoir && Math.abs(choisies - t.quantite) > EPS) {
+        aRevoir = `${nombreTexte(choisies)} actions choisies pour une vente de ${nombreTexte(t.quantite)}.`;
+      }
+      d.ventes.push({
+        t,
+        pru,
+        net,
+        plusValuePru: net - pru * t.quantite,
+        parts,
+        plusValueLignes: parts.length > 0 ? parts.reduce((s, x) => s + x.plusValue, 0) : null,
+        aRevoir,
+      });
       investi -= pru * Math.min(t.quantite, quantite);
       quantite -= t.quantite;
       if (quantite < EPS) {
@@ -201,3 +255,5 @@ export function detailPosition(transactions: Transaction[], compteId: string, ti
   }
   return d;
 }
+
+const nombreTexte = (x: number) => String(x).replace('.', ',');

@@ -36,6 +36,14 @@ export interface Transaction {
   fraisUnitaire?: number;
   /** Position de la ligne dans le tableau d'origine (import), pour l'afficher dans le même ordre. */
   ordre?: number;
+  /** Pour une vente : les lignes d'achat choisies, et combien d'actions de chacune sont vendues. */
+  affectations?: Affectation[];
+}
+
+export interface Affectation {
+  /** Identifiant de l'achat. */
+  achatId: string;
+  quantite: number;
 }
 
 export type Tri = 'tableau' | 'action' | 'date';

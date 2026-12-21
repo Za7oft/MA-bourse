@@ -165,7 +165,8 @@ export function transactionsEnCsv(txs: Transaction[], comptes: Compte[]): string
 }
 
 /**
- * Restauration « sans perdre son travail » : recopie dans le fichier restauré les quantités, frais et dates
+ * Restauration « sans perdre son travail » : recopie dans le fichier restauré les quantités, frais, dates
+ * et lignes d'achat choisies pour les ventes
  * déjà saisis dans l'application, pour les opérations qui se correspondent
  * (même type de compte, même action, même sens et même prix, dans le même ordre).
  * La date n'est pas comparée : elle a pu être corrigée dans l'application.
@@ -185,13 +186,24 @@ export function reprendreQuantites(nouvelles: Donnees, anciennes: Donnees): { do
   }
 
   let reprises = 0;
-  const transactions = nouvelles.transactions.map((t) => {
+  const nouvelId = new Map<string, string>();
+  const reprisesDe = new Map<string, Transaction>();
+  let transactions = nouvelles.transactions.map((t) => {
     if ((t.type !== 'achat' && t.type !== 'vente') || t.quantite > 0) return t;
     const ancienne = disponibles.get(cle(nouvelles, t))?.shift();
     if (!ancienne) return t;
     reprises++;
+    nouvelId.set(ancienne.id, t.id);
+    reprisesDe.set(t.id, ancienne);
     // La date aussi, si elle a été précisée dans l'application.
     return { ...t, quantite: ancienne.quantite, frais: ancienne.frais, date: ancienne.date, dateApprox: ancienne.dateApprox };
+  });
+  // Lignes d'achat choisies pour les ventes : on suit les achats sous leur nouvel identifiant.
+  transactions = transactions.map((t) => {
+    const affectations = reprisesDe.get(t.id)?.affectations
+      ?.filter((a) => nouvelId.has(a.achatId))
+      .map((a) => ({ ...a, achatId: nouvelId.get(a.achatId)! }));
+    return affectations?.length ? { ...t, affectations } : t;
   });
   return { donnees: { ...nouvelles, transactions }, reprises };
 }

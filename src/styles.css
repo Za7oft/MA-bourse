@@ -199,3 +199,15 @@ body.fiche-ouverte { overflow: hidden; }
 .lignes { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .lignes li { border: 1px solid var(--bord); border-radius: 10px; padding: 10px; display: grid; gap: 4px; background: var(--carte); }
 .ligne-haut { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-variant-numeric: tabular-nums; }
+
+/* Fiche : plus-value d'une vente, et choix des lignes d'achat */
+.pv-ligne { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-size: .9rem; }
+.parts { margin: 0; padding-left: 18px; font-size: .82rem; color: var(--doux); }
+.boutons-ligne { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.choix-lignes { border-top: 1px dashed var(--bord); margin-top: 6px; padding-top: 8px; display: grid; gap: 8px; }
+.choix-lignes p { margin: 0; }
+.choix-ligne { display: grid; grid-template-columns: minmax(0, 1fr) 5.5em auto; gap: 8px; align-items: center; }
+.choix-ligne input { width: 100%; min-width: 0; }
+.lignes .parts li { display: list-item; border: 0; padding: 2px 0; background: none; border-radius: 0; }
+.choix-ligne { grid-template-columns: minmax(0, 1fr) auto; border: 1px solid var(--bord); border-radius: 8px; padding: 8px; }
+.choix-ligne > div { grid-column: 1 / -1; }
