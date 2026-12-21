@@ -26,3 +26,13 @@ describe('plus-value latente après impôt', () => {
     expect(r.netFlat).toBe(814);
   });
 });
+
+describe('frais avec palier', () => {
+  it('0,5 % sous 2 000 €, 0,25 % au-dessus', async () => {
+    const { calculerFrais } = await import('./frais');
+    const t = { fixe: 0, pourcent: 0.25, minimum: 0, change: 0, seuil: 2000, pourcentSousSeuil: 0.5 };
+    const o = { achat: true, ttf: false, tauxTTF: 0 };
+    expect(calculerFrais(1000, t, o).total).toBe(5);
+    expect(calculerFrais(4000, t, o).total).toBe(10);
+  });
+});

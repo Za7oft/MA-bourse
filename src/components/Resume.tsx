@@ -238,6 +238,17 @@ export function Resume({
         ]
       : []),
   ];
+  // Gains année par année (calculés à partir des opérations enregistrées).
+  const anneesGains = [...new Set([...cessions.map((c) => c.annee), ...dividendes.map((d) => d.annee)])].sort((a, b) =>
+    b.localeCompare(a),
+  );
+  const lignesGains = anneesGains.map((a) => ({
+    annee: a,
+    cto: comptesCto.length ? gainAnnuelCto(transactions, comptesCto, a, tmi) : null,
+    pea: idsPea.length ? gainAnnuelPea(transactions, idsPea, a) : null,
+  }));
+  const voirCto = lignesGains.some((l) => l.cto && !l.cto.vide);
+  const voirPea = lignesGains.some((l) => l.pea && !l.pea.vide);
   return (
     <section>
       <div className="tuiles">
@@ -254,6 +265,40 @@ export function Resume({
           </div>
         ))}
       </div>
+      {(voirCto || voirPea) && (
+        <details className="explications">
+          <summary>Mes gains année par année</summary>
+          <div className="table-scroll">
+            <table className="table-simu">
+              <thead>
+                <tr>
+                  <th>Année</th>
+                  {voirCto && <th className="num rouge">CTO brut</th>}
+                  {voirCto && <th className="num rouge">CTO net (barème)</th>}
+                  {voirCto && <th className="num rouge">CTO net (flat tax)</th>}
+                  {voirPea && <th className="num violet">PEA</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {lignesGains.map((l) => (
+                  <tr key={l.annee}>
+                    <td>{l.annee}</td>
+                    {voirCto && <td className="num rouge">{l.cto && !l.cto.vide ? euros(l.cto.brut) : '—'}</td>}
+                    {voirCto && <td className="num rouge">{l.cto && !l.cto.vide ? euros(l.cto.netBareme) : '—'}</td>}
+                    {voirCto && <td className="num rouge">{l.cto && !l.cto.vide ? euros(l.cto.netFlat) : '—'}</td>}
+                    {voirPea && <td className="num violet">{l.pea && !l.pea.vide ? euros(l.pea.brut) : '—'}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="sous">
+            Gagné et encaissé chaque année : plus-values des ventes (frais déduits) et dividendes. La tranche
+            d’imposition utilisée est celle choisie aujourd’hui. Les années restent tant que les opérations sont
+            enregistrées.
+          </p>
+        </details>
+      )}
       {plusValues.length > 0 && (
         <details className="explications">
           <summary>Comment sont calculés les +/- values et les impôts ?</summary>

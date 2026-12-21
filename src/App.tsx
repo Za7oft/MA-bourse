@@ -20,6 +20,7 @@ import { Resume } from './components/Resume';
 import { Positions } from './components/Positions';
 import { Repartition } from './components/Repartition';
 import { FormulaireTransaction, type TitreConnu } from './components/FormulaireTransaction';
+import { CollerOperations } from './components/CollerOperations';
 import { Historique } from './components/Historique';
 import { Comptes } from './components/Comptes';
 import { FraisParDefaut } from './components/FraisParDefaut';
@@ -117,6 +118,17 @@ export default function App() {
 
   const ajouter = (t: Transaction): string | null => {
     const transactions = [...donnees.transactions, t];
+    try {
+      calculerPositions(transactions, {});
+    } catch (e) {
+      return (e as Error).message;
+    }
+    setDonnees({ ...donnees, transactions });
+    return null;
+  };
+
+  const ajouterPlusieurs = (ts: Transaction[]): string | null => {
+    const transactions = [...donnees.transactions, ...ts];
     try {
       calculerPositions(transactions, {});
     } catch (e) {
@@ -431,6 +443,12 @@ export default function App() {
             parametres={donnees.parametres}
             deviseDe={deviseDe}
             relais={relais}
+          />
+          <CollerOperations
+            comptes={comptes}
+            compteParDefaut={compteChoisi?.id ?? comptes[0].id}
+            parametres={donnees.parametres}
+            onAjout={ajouterPlusieurs}
           />
           <Historique
             transactions={transactionsVues}

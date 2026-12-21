@@ -20,6 +20,10 @@ export interface Tarif {
   minimum: number;
   /** Frais de change, en % du montant (actions dans une autre devise que l'euro). */
   change: number;
+  /** Ordres sous ce montant (€) : autre pourcentage (0 ou absent = pas de palier). */
+  seuil?: number;
+  /** Pourcentage pour les ordres sous le seuil. */
+  pourcentSousSeuil?: number;
 }
 
 export interface Parametres {
@@ -74,7 +78,8 @@ export function calculerFrais(
   options: { achat: boolean; ttf: boolean; tauxTTF: number },
 ): DetailFrais {
   if (!(montant > 0)) return { courtage: 0, change: 0, ttf: 0, total: 0 };
-  const courtage = arrondi(Math.max(tarif.minimum, tarif.fixe + (montant * tarif.pourcent) / 100));
+  const pourcent = tarif.seuil && montant < tarif.seuil ? (tarif.pourcentSousSeuil ?? tarif.pourcent) : tarif.pourcent;
+  const courtage = arrondi(Math.max(tarif.minimum, tarif.fixe + (montant * pourcent) / 100));
   const change = arrondi((montant * tarif.change) / 100);
   const ttf = options.achat && options.ttf ? arrondi((montant * options.tauxTTF) / 100) : 0;
   return { courtage, change, ttf, total: arrondi(courtage + change + ttf) };

@@ -13,6 +13,8 @@ const CHAMPS: { id: keyof Tarif; libelle: string; unite: string; court: string }
   { id: 'fixe', libelle: 'Part fixe', unite: '€', court: 'Fixe €' },
   { id: 'minimum', libelle: 'Minimum', unite: '€', court: 'Mini €' },
   { id: 'change', libelle: 'Change', unite: '%', court: 'Change %' },
+  { id: 'seuil', libelle: 'Ordre de moins de', unite: '€', court: 'Moins de €' },
+  { id: 'pourcentSousSeuil', libelle: 'Pourcentage alors', unite: '%', court: 'Alors %' },
 ];
 
 const texte = (x: number) => String(x).replace('.', ',');
@@ -44,7 +46,9 @@ export function FraisParDefaut({ comptes, parametres, onChange }: Props) {
       <p className="sous">
         Ces tarifs servent à remplir tout seuls les frais quand vous ajoutez un achat ou une vente. Vous pouvez toujours
         les corriger avec ceux de votre avis d’opéré. Frais d’un ordre = le plus grand entre le minimum et (part fixe +
-        pourcentage du montant), plus les frais de change pour une action dans une autre devise.
+        pourcentage du montant), plus les frais de change pour une action dans une autre devise. Si le pourcentage
+        change selon le montant (exemple : 0,5 % sous 2 000 €, 0,25 % au-dessus), mettez 0,25 dans « Pourcentage », 2000
+        dans « Ordre de moins de » et 0,5 dans « Pourcentage alors ».
       </p>
       {ouvert && (
         <>
@@ -74,8 +78,8 @@ export function FraisParDefaut({ comptes, parametres, onChange }: Props) {
                           {CHAMPS.map((x) => (
                             <td key={x.id} className="num" data-label={x.court}>
                               <ChampNombre
-                                key={`${c.id}-${pl.id}-${x.id}-${t[x.id]}`}
-                                valeur={t[x.id]}
+                                key={`${c.id}-${pl.id}-${x.id}-${t[x.id] ?? 0}`}
+                                valeur={t[x.id] ?? 0}
                                 libelle={`${x.libelle} pour ${pl.libelle}, ${c.nom}`}
                                 onChange={(v) => changerTarif(c, pl.id, x.id, v)}
                               />
@@ -93,9 +97,9 @@ export function FraisParDefaut({ comptes, parametres, onChange }: Props) {
             <h3>Taxe sur les transactions financières</h3>
             <p className="sous">
               Une taxe de l’État prélevée à l’achat des actions des grandes entreprises françaises (plus d’un milliard
-              d’euros en Bourse), en plus des frais du courtier. Elle n’existe pas à la vente. Cochez la case « Soumis à la
-              taxe » sur l’achat quand votre avis d’opéré la mentionne : l’application s’en souviendra pour les achats
-              suivants de la même action.
+              d’euros en Bourse), en plus des frais du courtier. Elle n’existe pas à la vente. Cochez la case « Soumis à
+              la taxe » sur l’achat quand votre avis d’opéré la mentionne : l’application s’en souviendra pour les
+              achats suivants de la même action.
             </p>
             <label className="champ-ttf">
               Taux (%)
@@ -113,7 +117,15 @@ export function FraisParDefaut({ comptes, parametres, onChange }: Props) {
   );
 }
 
-function ChampNombre({ valeur, libelle, onChange }: { valeur: number; libelle: string; onChange: (v: number) => void }) {
+function ChampNombre({
+  valeur,
+  libelle,
+  onChange,
+}: {
+  valeur: number;
+  libelle: string;
+  onChange: (v: number) => void;
+}) {
   const [t, setT] = useState(texte(valeur));
   return (
     <input
