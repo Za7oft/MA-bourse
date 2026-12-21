@@ -102,6 +102,7 @@ export function Historique({ transactions, comptes, afficherCompte, onSupprimer,
                     <td colSpan={colonnes}>
                       <ModifierOperation
                         transaction={t}
+                        comptes={comptes}
                         onEnregistrer={(m) => {
                           const msg = onModifier(m);
                           if (!msg) setEdition(null);

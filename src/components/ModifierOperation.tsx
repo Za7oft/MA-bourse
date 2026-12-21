@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { Transaction } from '../types';
+import type { Compte, Transaction } from '../types';
 import { euros } from '../format';
 
 interface Props {
@@ -9,6 +9,8 @@ interface Props {
   onAnnuler?: () => void;
   /** Version courte, pour la liste « À compléter ». */
   compact?: boolean;
+  /** Comptes possibles : permet de déplacer l'opération vers un autre compte. */
+  comptes?: Compte[];
 }
 
 const num = (s: string) => parseFloat(s.replace(',', '.').replace(/\s/g, ''));
@@ -24,9 +26,10 @@ export const LIBELLES_TYPE: Record<Transaction['type'], string> = {
   frais_compte: 'Frais de compte',
 };
 
-export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, compact }: Props) {
+export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, compact, comptes }: Props) {
   const titre = t.type === 'achat' || t.type === 'vente';
   const [date, setDate] = useState(t.date);
+  const [compteId, setCompteId] = useState(t.compteId);
   const [quantite, setQuantite] = useState(texte(t.quantite));
   const [prix, setPrix] = useState(texte(t.prix));
   const [frais, setFrais] = useState(texte(t.frais) || '0');
@@ -56,8 +59,12 @@ export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, co
     if (t.taux != null && tauxTouche && !(tx > 0)) return setErreur('Taux de change invalide.');
     // Date changée sans taux tapé : le taux sera recherché à nouveau pour la nouvelle date.
     const nouveauTaux = t.taux == null ? undefined : tauxTouche ? tx : dateChangee ? undefined : t.taux;
+    const compteChange = compteId !== t.compteId;
     const msg = onEnregistrer({
       ...t,
+      compteId,
+      // Une vente déplacée n'est plus liée aux lignes d'achat de l'ancien compte.
+      affectations: compteChange ? undefined : t.affectations,
       date,
       dateApprox: dateChangee ? undefined : t.dateApprox,
       quantite: q,
@@ -80,6 +87,18 @@ export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, co
         {t.dateApprox && <span className="sous"> · date approximative : {t.dateApprox}</span>}
       </div>
       <div className="carte-modif-champs">
+        {comptes && comptes.length > 1 && (
+          <label>
+            Compte
+            <select value={compteId} onChange={(e) => setCompteId(e.target.value)}>
+              {comptes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nom.toUpperCase().includes(c.type) ? c.nom : `${c.type} ${c.nom}`}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           Date
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
