@@ -198,7 +198,14 @@ export default function App() {
               ? ' Google n’a donné aucun nom de valeur.'
               : ` ${Object.keys(g.noms).length} noms de valeurs lus.`;
           if (Object.keys(g.noms).length > 0) setDonnees((prec) => ({ ...prec, noms: { ...prec.noms, ...g.noms } }));
-          const maintenant = Date.now();
+          const maintenant = g.calculeeA ?? Date.now();
+          const minutes = g.calculeeA ? Math.round((Date.now() - g.calculeeA) / 60000) : null;
+          noteNoms +=
+            minutes == null
+              ? ' Pour voir l’heure de calcul de la feuille Google, recopiez la nouvelle formule (Cours automatiques).'
+              : minutes > 30
+                ? ` Attention : la feuille Google n’a pas été recalculée depuis ${minutes >= 120 ? `${Math.round(minutes / 60)} h` : `${minutes} min`} (voir Cours automatiques).`
+                : '';
           for (const code of codesSuivis) {
             const prix = g.cours[code.toUpperCase()];
             if (prix != null) recus[code] = { prix, devise: deviseDe(code), heure: maintenant, place: 'Google', nom: '' };
@@ -403,6 +410,10 @@ export default function App() {
             coursActifs={coursActifs}
             etatCours={etatCours}
             onMajCours={majCoursAuto}
+            parametres={donnees.parametres}
+            tmi={donnees.parametres?.tmi ?? 30}
+            plans={donnees.plans}
+            onPlan={(cle, lignes) => setDonnees((prec) => ({ ...prec, plans: { ...prec.plans, [cle]: lignes } }))}
             onSupprimerValeur={(compteId, ticker) =>
               setDonnees((prec) => ({
                 ...prec,

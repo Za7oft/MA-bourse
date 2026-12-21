@@ -56,12 +56,11 @@ export function formuleGoogle(codes: string[], sep: ';' | ',' = ';'): { formule:
   for (const code of [...new Set(codes.map((c) => c.trim().toUpperCase()))].sort()) {
     const g = codeGoogle(code);
     if (!g) refuses.push(code);
-    else
-      morceaux.push(
-        `"~${code}="&IFERROR(GOOGLEFINANCE("${g}"))&"="&IFERROR(GOOGLEFINANCE("${g}"${sep}"name"))`,
-      );
+    else morceaux.push(`"~${code}="&IFERROR(GOOGLEFINANCE("${g}"))&"="&IFERROR(GOOGLEFINANCE("${g}"${sep}"name"))`);
   }
-  return { formule: morceaux.length ? `="v2"&${morceaux.join('&')}` : '', refuses };
+  // « @MAJ » : heure du dernier calcul de la feuille, pour savoir si les cours sont à jour.
+  const maj = `"~@MAJ="&TEXT(NOW()${sep}"dd/mm/yyyy hh:mm")`;
+  return { formule: morceaux.length ? `="v2"&${maj}&${morceaux.join('&')}` : '', refuses };
 }
 
 /** Lien de la feuille (tel que copié dans Google Sheets) → adresse de lecture de la case A1. */
@@ -82,6 +81,8 @@ export function lireCase(csv: string): {
   virgule: boolean;
   /** true si la case vient de la formule avec les noms. */
   avecNoms: boolean;
+  /** Heure du dernier calcul de la feuille (formule récente), sinon null. */
+  calculeeA: number | null;
 } {
   let texte = csv.trim().split(/\r?\n/)[0] ?? '';
   if (texte.startsWith('"')) texte = texte.slice(1, texte.endsWith('"') ? -1 : undefined).replace(/""/g, '"');
@@ -105,7 +106,9 @@ export function lireCase(csv: string): {
   } else {
     for (const m of texte.matchAll(/([A-Z0-9][A-Z0-9.\-]*)=(\S*)/g)) lirePrix(m[1], m[2]);
   }
-  return { cours, noms, presents, virgule, avecNoms: texte.startsWith('v2~') };
+  const maj = texte.match(/~@MAJ=(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})/);
+  const calculeeA = maj ? new Date(+maj[3], +maj[2] - 1, +maj[1], +maj[4], +maj[5]).getTime() : null;
+  return { cours, noms, presents, virgule, avecNoms: texte.startsWith('v2~'), calculeeA };
 }
 
 export async function coursDeLaFeuille(lien: string): Promise<ReturnType<typeof lireCase>> {
@@ -115,12 +118,16 @@ export async function coursDeLaFeuille(lien: string): Promise<ReturnType<typeof 
   try {
     r = await fetch(url, { cache: 'no-store' });
   } catch {
-    throw new Error('Feuille Google injoignable : vérifiez qu’elle est partagée « Tous les utilisateurs disposant du lien » et votre connexion.');
+    throw new Error(
+      'Feuille Google injoignable : vérifiez qu’elle est partagée « Tous les utilisateurs disposant du lien » et votre connexion.',
+    );
   }
   if (!r.ok) throw new Error(`Google a répondu ${r.status} : vérifiez que la feuille est partagée avec le lien.`);
   const texte = await r.text();
   if (/<html/i.test(texte.slice(0, 500)))
-    throw new Error('Google demande de se connecter : partagez la feuille « Tous les utilisateurs disposant du lien ».');
+    throw new Error(
+      'Google demande de se connecter : partagez la feuille « Tous les utilisateurs disposant du lien ».',
+    );
   const res = lireCase(texte);
   // La feuille écrit les nombres avec une virgule : elle est en français, ses formules prennent « ; ».
   if (Object.keys(res.cours).length > 0) {
@@ -130,6 +137,7 @@ export async function coursDeLaFeuille(lien: string): Promise<ReturnType<typeof 
       /* rien */
     }
   }
-  if (res.presents.length === 0) throw new Error('La case A1 de la feuille ne contient pas la formule (ou elle est encore en calcul).');
+  if (res.presents.length === 0)
+    throw new Error('La case A1 de la feuille ne contient pas la formule (ou elle est encore en calcul).');
   return res;
 }

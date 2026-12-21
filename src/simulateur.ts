@@ -1,0 +1,158 @@
+// Simulateur de vente : récupérer sa mise, dividendes perdus, rachat si le cours baisse.
+import { calculerFrais, type Tarif } from './frais';
+import type { Transaction, TypeCompte } from './types';
+
+const arrondi = (x: number) => Math.round(x * 100) / 100;
+
+/** Ce qu'il faut savoir d'une action pour simuler ses ventes. */
+export interface ContexteSimulation {
+  /** Actions détenues. */
+  quantite: number;
+  /** Prix de revient unitaire, frais d'achat inclus (celui du calcul fiscal). */
+  pru: number;
+  /** Mise de départ des actions détenues (quantité × PRU). */
+  investi: number;
+  typeCompte: TypeCompte;
+  tarif: Tarif;
+  /** Taxe sur les transactions financières (en %) à payer en cas de rachat, 0 sinon. */
+  tauxTTF: number;
+  /** Taux d'impôt sur la plus-value (fraction : 0,314 pour la flat tax). 0 sur un PEA. */
+  tauxImpot: number;
+  /** Dividende annuel par action, brut et net reçu (d'après l'année de référence). */
+  dividende: { brut: number; net: number };
+}
+
+export interface VenteSimulee {
+  quantite: number;
+  prix: number;
+  brut: number;
+  frais: number;
+  plusValue: number;
+  impot: number;
+  /** Argent qui reste vraiment : brut − frais − impôt. */
+  net: number;
+  /** Dividendes qui ne seront plus touchés chaque année. */
+  dividendesPerdusNet: number;
+  dividendesPerdusBrut: number;
+}
+
+/** Une vente de n actions au prix p (le PRU ne change pas quand on vend). */
+export function venteSimulee(c: ContexteSimulation, n: number, prix: number): VenteSimulee {
+  const brut = arrondi(n * prix);
+  const frais = calculerFrais(brut, c.tarif, { achat: false, ttf: false, tauxTTF: 0 }).total;
+  const plusValue = arrondi(brut - frais - n * c.pru);
+  const impot = c.typeCompte === 'CTO' ? arrondi(Math.max(0, plusValue) * c.tauxImpot) : 0;
+  return {
+    quantite: n,
+    prix,
+    brut,
+    frais,
+    plusValue,
+    impot,
+    net: arrondi(brut - frais - impot),
+    dividendesPerdusNet: arrondi(n * c.dividende.net),
+    dividendesPerdusBrut: arrondi(n * c.dividende.brut),
+  };
+}
+
+/** Combien d'actions on peut racheter au prix r avec une somme, frais d'achat (et taxe) compris. */
+export function actionsRachetables(c: ContexteSimulation, somme: number, r: number): number {
+  if (!(r > 0) || !(somme > 0)) return 0;
+  const cout = (k: number) =>
+    k * r + calculerFrais(k * r, c.tarif, { achat: true, ttf: c.tauxTTF > 0, tauxTTF: c.tauxTTF }).total;
+  let k = Math.floor(somme / r);
+  while (k > 0 && cout(k) > somme + 1e-9) k--;
+  return k;
+}
+
+/** Prix de rachat le plus haut qui permet de racheter au moins n actions avec la somme. */
+export function prixRachatEquilibre(c: ContexteSimulation, somme: number, n: number): number {
+  if (!(n > 0) || !(somme > 0)) return 0;
+  let bas = 0;
+  let haut = somme / n;
+  for (let i = 0; i < 60; i++) {
+    const m = (bas + haut) / 2;
+    if (actionsRachetables(c, somme, m) >= n) bas = m;
+    else haut = m;
+  }
+  return Math.floor(bas * 100) / 100;
+}
+
+/** Plus petit nombre d'actions à vendre au prix p pour récupérer `part` (1 = 100 %) de la mise. null si impossible. */
+export function quantitePourRecuperer(c: ContexteSimulation, prix: number, part: number): number | null {
+  const cible = c.investi * part;
+  for (let n = 1; n <= c.quantite; n++) if (venteSimulee(c, n, prix).net >= cible - 0.005) return n;
+  return null;
+}
+
+/** Prix auquel vendre n actions pour récupérer `part` de la mise (impôt et frais déduits). */
+export function prixPourRecuperer(c: ContexteSimulation, n: number, part: number): number | null {
+  if (!(n > 0) || n > c.quantite) return null;
+  const cible = c.investi * part;
+  let bas = 0;
+  let haut = Math.max(1, (cible / n) * 4 + c.pru * 4);
+  if (venteSimulee(c, n, haut).net < cible) return null;
+  for (let i = 0; i < 60; i++) {
+    const m = (bas + haut) / 2;
+    if (venteSimulee(c, n, m).net >= cible) haut = m;
+    else bas = m;
+  }
+  return Math.ceil(haut * 100) / 100;
+}
+
+export interface EtapePlan extends VenteSimulee {
+  /** Actions qui restent après cette vente. */
+  reste: number;
+  /** Mise pas encore récupérée après cette vente (négative : tout est récupéré, et plus). */
+  miseRestante: number;
+}
+
+/** Plusieurs ventes à la suite : après chacune, ce qui reste et la mise pas encore récupérée (null : ligne vide). */
+export function planDeVentes(
+  c: ContexteSimulation,
+  lignes: { quantite: number; prix: number }[],
+): (EtapePlan | null)[] {
+  let reste = c.quantite;
+  let mise = c.investi;
+  const etapes: (EtapePlan | null)[] = [];
+  for (const l of lignes) {
+    const n = Math.min(l.quantite, reste);
+    if (!(l.quantite > 0) || !(l.prix > 0) || n <= 0) {
+      etapes.push(null);
+      continue;
+    }
+    const v = venteSimulee(c, n, l.prix);
+    reste -= n;
+    mise = arrondi(mise - v.net);
+    etapes.push({ ...v, reste, miseRestante: mise });
+  }
+  return etapes;
+}
+
+/**
+ * Dividende annuel par action, d'après les dividendes reçus dans l'année :
+ * chaque versement est divisé par le nombre d'actions détenues ce jour-là.
+ */
+export function dividendeParAction(
+  transactions: Transaction[],
+  compteId: string,
+  ticker: string,
+  annee: string,
+): { brut: number; net: number } {
+  const propres = transactions
+    .filter((t) => t.compteId === compteId && t.ticker === ticker)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  let brut = 0;
+  let net = 0;
+  for (const d of propres) {
+    if (d.type !== 'dividende' || !d.date.startsWith(annee)) continue;
+    const q = propres
+      .filter((t) => t.date <= d.date && (t.type === 'achat' || t.type === 'vente'))
+      .reduce((s, t) => s + (t.type === 'achat' ? t.quantite : -t.quantite), 0);
+    if (q > 0) {
+      brut += d.prix / q;
+      net += (d.prix - d.frais) / q;
+    }
+  }
+  return { brut: Math.round(brut * 10000) / 10000, net: Math.round(net * 10000) / 10000 };
+}

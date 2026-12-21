@@ -164,6 +164,11 @@ function ReglageGoogle({
           <strong>« Coller »</strong>, puis validez avec ✓. Après quelques secondes, la case affiche les cours.
         </li>
         <li>
+          Pour que les cours se mettent à jour même feuille fermée : menu <strong>Fichier</strong> →{' '}
+          <strong>Paramètres</strong> → onglet <strong>Calcul</strong> → « Nouveau calcul » :{' '}
+          <strong>« En cas de modification et toutes les minutes »</strong>, puis « Enregistrer les paramètres ».
+        </li>
+        <li>
           Touchez <strong>Partager</strong> (le bonhomme avec un +), puis « Accès général » ou « Modifier » sous « Accès
           limité », et choisissez <strong>« Tous les utilisateurs disposant du lien »</strong> (en lecture seule,
           « Lecteur »). Touchez ensuite <strong>« Copier le lien »</strong>.

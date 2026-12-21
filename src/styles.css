@@ -204,29 +204,29 @@ button.lien { background: none; border: 0; padding: 4px 0; color: var(--accent);
 .choix-ligne > div { grid-column: 1 / -1; }
 
 /* Positions : un résumé par action, puis ses lignes d'achat et de vente */
-.table-positions tr.ligne-action td { background: color-mix(in srgb, var(--accent) 7%, var(--carte)); border-top: 2px solid var(--bord); padding-top: 10px; }
+.table-positions > tbody > tr.ligne-action > td { background: color-mix(in srgb, var(--accent) 7%, var(--carte)); border-top: 2px solid var(--bord); padding-top: 10px; }
 .resume-action { display: grid; gap: 6px; position: sticky; left: 0; max-width: calc(100vw - 60px); }
 .resume-action-titre { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .resume-action-titre strong { font-size: 1.05rem; }
 .resume-action-chiffres { display: flex; flex-wrap: wrap; gap: 4px 16px; font-variant-numeric: tabular-nums; font-size: .9rem; }
 .resume-action-chiffres em { font-style: normal; color: var(--doux); font-size: .8rem; margin-right: 2px; }
 .resume-action-chiffres .champ-cours { width: 6em; }
-.table-positions td:first-child { white-space: nowrap; }
-.table-positions tr.ligne-choix td { background: var(--fond); }
+.table-positions > tbody > tr > td:first-child { white-space: nowrap; }
+.table-positions > tbody > tr.ligne-choix > td { background: var(--fond); }
 .note-positions { margin: 10px 0 0; }
 
 /* Téléphone : chaque ligne d'achat ou de vente tient sur trois rangées, sans défilement horizontal */
 @media (max-width: 600px) {
-  .table-positions thead { display: none; }
-  .table-positions, .table-positions tbody { display: block; }
-  .table-positions tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 8px; padding: 8px 4px; border-bottom: 1px solid var(--bord); }
-  .table-positions tr.ligne-action, .table-positions tr.ligne-choix { display: block; padding: 0; }
-  .table-positions td { display: block; border: 0; padding: 0; white-space: normal; }
-  .table-positions tr:not(.ligne-action):not(.ligne-choix) td:first-child { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-  .table-positions tr:not(.ligne-action):not(.ligne-choix) td:first-child > div { margin-left: auto; }
-  .table-positions td[data-label] { text-align: left; }
-  .table-positions td[data-label]::before { content: attr(data-label); display: block; font-size: .72rem; color: var(--doux); }
-  .table-positions tr.ligne-action td, .table-positions tr.ligne-choix td { padding: 10px 4px; }
+  .table-positions > thead { display: none; }
+  .table-positions, .table-positions > tbody { display: block; }
+  .table-positions > tbody > tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 8px; padding: 8px 4px; border-bottom: 1px solid var(--bord); }
+  .table-positions > tbody > tr.ligne-action, .table-positions > tbody > tr.ligne-choix { display: block; padding: 0; }
+  .table-positions > tbody > tr > td { display: block; border: 0; padding: 0; white-space: normal; }
+  .table-positions > tbody > tr:not(.ligne-action):not(.ligne-choix) > td:first-child { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .table-positions > tbody > tr:not(.ligne-action):not(.ligne-choix) > td:first-child > div { margin-left: auto; }
+  .table-positions > tbody > tr > td[data-label] { text-align: left; }
+  .table-positions > tbody > tr > td[data-label]::before { content: attr(data-label); display: block; font-size: .72rem; color: var(--doux); }
+  .table-positions > tbody > tr.ligne-action > td, .table-positions > tbody > tr.ligne-choix > td { padding: 10px 4px; }
   .resume-action { position: static; max-width: none; }
 }
 
@@ -266,7 +266,7 @@ button.lien { background: none; border: 0; padding: 4px 0; color: var(--accent);
 .recherche-action > p, .recherche-action > ul { grid-column: 1 / -1; margin: 0; }
 .resultats-recherche { list-style: none; padding: 0; display: grid; gap: 4px; }
 .resultats-recherche button { width: 100%; text-align: left; font-weight: 400; }
-.table-positions tr.ligne-action td { white-space: normal; }
+.table-positions > tbody > tr.ligne-action > td { white-space: normal; }
 .resume-action-chiffres > * { min-width: 0; overflow-wrap: anywhere; }
 
 .reglage-google h3 { margin: 0.2rem 0 0.4rem; font-size: 1rem; }
@@ -299,3 +299,17 @@ a.bouton {
 .rouge { color: #c62828; }
 .explications { margin: 8px 0; }
 .explications summary { cursor: pointer; color: var(--texte-doux, #555); font-size: 0.9rem; padding: 6px 0; }
+
+/* Simulateur de ventes */
+.simulateur h4 { margin: 14px 0 6px; font-size: 1rem; }
+.entete-simu { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ligne-champs { display: flex; flex-wrap: wrap; gap: 10px; }
+.ligne-champs label { flex: 1 1 160px; }
+.table-simu { width: 100%; font-size: 0.9rem; margin: 6px 0; }
+.table-simu td, .table-simu th { padding: 4px 6px; }
+.table-simu input.petit, input.petit { width: 5.5em; }
+.bilan-simu { padding-left: 1.2em; margin: 6px 0; }
+.bilan-simu li { margin: 4px 0; }
+.simulateur { max-width: calc(100vw - 32px); box-sizing: border-box; overflow-wrap: anywhere; }
+@media (min-width: 601px) { .simulateur { max-width: 100%; } }
+.entete-simu button { white-space: nowrap; overflow-wrap: normal; }

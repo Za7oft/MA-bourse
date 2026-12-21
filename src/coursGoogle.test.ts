@@ -13,7 +13,7 @@ describe('cours par Google Sheets', () => {
   it('fabrique une formule sans virgule ni point-virgule', () => {
     const { formule, refuses } = formuleGoogle(['AI.PA', 'AAPL', 'AI.PA', 'FR0000120073'], ';');
     expect(formule).toBe(
-      '="v2"&"~AAPL="&IFERROR(GOOGLEFINANCE("AAPL"))&"="&IFERROR(GOOGLEFINANCE("AAPL";"name"))&"~AI.PA="&IFERROR(GOOGLEFINANCE("EPA:AI"))&"="&IFERROR(GOOGLEFINANCE("EPA:AI";"name"))',
+      '="v2"&"~@MAJ="&TEXT(NOW();"dd/mm/yyyy hh:mm")&"~AAPL="&IFERROR(GOOGLEFINANCE("AAPL"))&"="&IFERROR(GOOGLEFINANCE("AAPL";"name"))&"~AI.PA="&IFERROR(GOOGLEFINANCE("EPA:AI"))&"="&IFERROR(GOOGLEFINANCE("EPA:AI";"name"))',
     );
     expect(formuleGoogle(['AAPL'], ',').formule).toContain('GOOGLEFINANCE("AAPL","name")');
     expect(refuses).toEqual(['FR0000120073']);
@@ -26,6 +26,7 @@ describe('cours par Google Sheets', () => {
       presents: ['AAPL', 'AI.PA', 'X.PA', 'Y.PA'],
       virgule: true,
       avecNoms: false,
+      calculeeA: null,
     });
   });
 
@@ -36,6 +37,7 @@ describe('cours par Google Sheets', () => {
       presents: ['AAPL', 'AI.PA', 'X.PA', 'Y.PA'],
       virgule: true,
       avecNoms: true,
+      calculeeA: null,
     });
   });
 
@@ -47,5 +49,16 @@ describe('cours par Google Sheets', () => {
       'https://docs.google.com/spreadsheets/d/e/2PACX-1vAbc/pub?output=csv&range=A1',
     );
     expect(adresseLecture('https://exemple.fr')).toBeNull();
+  });
+});
+
+describe('heure de calcul de la feuille', () => {
+  it('lit @MAJ et garde les cours', async () => {
+    const { lireCase, formuleGoogle } = await import('./coursGoogle');
+    expect(formuleGoogle(['AI.PA']).formule).toContain('"~@MAJ="&TEXT(NOW();"dd/mm/yyyy hh:mm")');
+    const r = lireCase('"v2~@MAJ=21/12/2026 17:12~AI.PA=182,18=Air Liquide"');
+    expect(r.cours).toEqual({ 'AI.PA': 182.18 });
+    expect(r.noms).toEqual({ 'AI.PA': 'Air Liquide' });
+    expect(new Date(r.calculeeA!).getHours()).toBe(17);
   });
 });

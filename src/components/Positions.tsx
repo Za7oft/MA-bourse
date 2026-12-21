@@ -7,6 +7,8 @@ import { avisEligibilitePea } from '../comptes';
 import { detailPosition, prixPourPru, type DetailPosition, type LigneAchat, type LigneVente } from '../portfolio';
 import { dollars, euros, nombre, pourcent, prixEuros, signe, texteTaux } from '../format';
 import { ChoixLignes, dateLigne } from './ChoixLignes';
+import { Simulateur, type LignePlan } from './Simulateur';
+import type { Parametres } from '../frais';
 
 interface Props {
   positions: Position[];
@@ -24,6 +26,10 @@ interface Props {
   onMajCours: () => void;
   /** Supprime toutes les opérations d'une valeur sur un compte. */
   onSupprimerValeur: (compteId: string, ticker: string) => void;
+  parametres: Parametres | undefined;
+  tmi: number;
+  plans: Record<string, LignePlan[]> | undefined;
+  onPlan: (cle: string, lignes: LignePlan[]) => void;
 }
 
 type TriPositions = 'tableau' | 'nom' | 'code' | 'valeur';
@@ -55,7 +61,12 @@ export function Positions({
   etatCours,
   onMajCours,
   onSupprimerValeur,
+  parametres,
+  tmi,
+  plans,
+  onPlan,
 }: Props) {
+  const valeurPortefeuille = positions.reduce((s, x) => s + (x.quantite > 0 ? (x.valeur ?? x.investi) : 0), 0);
   const compte = (id: string) => comptes.find((c) => c.id === id);
   const [voirSoldees, setVoirSoldees] = useState(true);
   const avecTableau = transactions.some((t) => t.ordre != null);
@@ -171,6 +182,18 @@ export function Positions({
                     />
                     {p.quantite > 0 && d.achats.length > 0 && (
                       <RetrouverPrix p={p} d={d} transactions={transactions} onModifier={onModifier} />
+                    )}
+                    {p.quantite > 0 && (
+                      <Simulateur
+                        p={p}
+                        compte={compte(p.compteId)}
+                        transactions={transactions}
+                        parametres={parametres}
+                        tmi={tmi}
+                        plan={plans?.[`${p.compteId}|${p.ticker}`]}
+                        onPlan={(l) => onPlan(`${p.compteId}|${p.ticker}`, l)}
+                        valeurPortefeuille={valeurPortefeuille}
+                      />
                     )}
                   </td>
                 </tr>
