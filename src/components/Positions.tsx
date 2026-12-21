@@ -22,6 +22,8 @@ interface Props {
   coursActifs: boolean;
   etatCours: { enCours: boolean; message: string | null; erreurs: Record<string, string> };
   onMajCours: () => void;
+  /** Supprime toutes les opérations d'une valeur sur un compte. */
+  onSupprimerValeur: (compteId: string, ticker: string) => void;
 }
 
 type TriPositions = 'tableau' | 'nom' | 'code' | 'valeur';
@@ -52,6 +54,7 @@ export function Positions({
   coursActifs,
   etatCours,
   onMajCours,
+  onSupprimerValeur,
 }: Props) {
   const compte = (id: string) => comptes.find((c) => c.id === id);
   const [voirSoldees, setVoirSoldees] = useState(false);
@@ -156,6 +159,15 @@ export function Positions({
                       onCours={(c) => onCours(p.ticker, c)}
                       onDevise={(dv) => onDevise(p.ticker, dv)}
                       info={infosCours[p.ticker]}
+                      onSupprimer={() => {
+                        const n = transactions.filter((t) => t.compteId === p.compteId && t.ticker === p.ticker).length;
+                        if (
+                          confirm(
+                            `Supprimer ${p.ticker}${p.nom ? ` (${p.nom})` : ''} et ses ${n} ligne${n > 1 ? 's' : ''} (achats, ventes, dividendes) ? Pensez à sauvegarder avant.`,
+                          )
+                        )
+                          onSupprimerValeur(p.compteId, p.ticker);
+                      }}
                     />
                   </td>
                 </tr>
@@ -226,7 +238,9 @@ function ResumeAction({
   onCours,
   onDevise,
   info,
+  onSupprimer,
 }: {
+  onSupprimer: () => void;
   p: Position;
   d: DetailPosition;
   compte?: Compte;
@@ -247,6 +261,9 @@ function ResumeAction({
         )}
         {p.nom && <span className="sous"> {p.nom}</span>}
         {afficherCompte && compte && <span className={`badge ${compte.type}`}>{compte.nom}</span>}
+        <button className="lien supprimer-valeur" onClick={onSupprimer} title="Supprimer cette valeur et toutes ses lignes">
+          Supprimer
+        </button>
       </div>
       <div className="resume-action-chiffres">
         <span>

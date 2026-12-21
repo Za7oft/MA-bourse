@@ -388,6 +388,12 @@ export default function App() {
             coursActifs={coursActifs}
             etatCours={etatCours}
             onMajCours={majCoursAuto}
+            onSupprimerValeur={(compteId, ticker) =>
+              setDonnees((prec) => ({
+                ...prec,
+                transactions: prec.transactions.filter((t) => !(t.compteId === compteId && t.ticker === ticker)),
+              }))
+            }
           />
           <Repartition positions={positionsVues} />
           <FormulaireTransaction
