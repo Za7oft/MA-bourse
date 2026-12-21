@@ -62,12 +62,12 @@ export function Resume({
     else {
       const tauxFlat = String(TAUX_IR_FORFAITAIRE + TAUX_PRELEVEMENTS_SOCIAUX).replace('.', ',');
       lignesPv.push(
-        `Flat tax (${tauxFlat} %) : impôt ${euros(impots.flatTax)}, il reste ${resteApres(impots.flatTax)}`,
+        `Flat tax (${tauxFlat} %) : impôt ${euros(impots.flatTax)}, il reste (= gain final) ${resteApres(impots.flatTax)}`,
       );
       lignesPv.push(
         `Barème (tranche ${tmi} %) : ` +
           (impots.abattement > 0 ? `abattement ${euros(impots.abattement)}, ` : 'pas d’abattement, ') +
-          `impôt ${euros(impots.bareme)}, il reste ${resteApres(impots.bareme)}`,
+          `impôt ${euros(impots.bareme)}, il reste (= gain final) ${resteApres(impots.bareme)}`,
       );
     }
     if (pv.pfu.reportRestant > 0 || pv.bareme.reportRestant > 0)
@@ -141,8 +141,9 @@ export function Resume({
           tant que l’argent y reste). L’abattement (50 % de 2 à 8 ans, 65 % au-delà) ne concerne que les actions
           achetées avant 2018 et seulement si vous choisissez le barème. Les pertes se déduisent des gains des 10 années
           suivantes. Impôt : flat tax = 12,8 % d’impôt + 18,6 % de prélèvements sociaux ; barème = votre tranche sur la
-          plus-value après abattement + 18,6 % de prélèvements sociaux sur la plus-value sans abattement. « Il reste » =
-          plus-value de l’année moins l’impôt.
+          plus-value après abattement + 18,6 % de prélèvements sociaux sur la plus-value sans abattement. « Il reste (=
+          gain final) » = plus-value de l’année (frais d’achat et de vente déjà déduits) moins l’impôt : ce que vous
+          gagnez vraiment.
         </p>
       )}
       {plusValues.length > 0 && (
