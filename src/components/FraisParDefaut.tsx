@@ -1,3 +1,4 @@
+import { TitreRepliable } from './Repliable';
 import { useState } from 'react';
 import type { Compte } from '../types';
 import { PLACES, TAUX_TTF_DEFAUT, tarifPour, type Parametres, type Place, type Tarif } from '../frais';
@@ -37,12 +38,7 @@ export function FraisParDefaut({ comptes, parametres, onChange }: Props) {
 
   return (
     <section>
-      <div className="entete-section">
-        <h2>Frais par défaut</h2>
-        <button onClick={() => setOuvert(!ouvert)} aria-expanded={ouvert}>
-          {ouvert ? 'Replier' : 'Voir et régler'}
-        </button>
-      </div>
+      <TitreRepliable titre="Frais par défaut" ouvert={ouvert} onBasculer={() => setOuvert(!ouvert)} />
       <p className="sous">
         Ces tarifs servent à remplir tout seuls les frais quand vous ajoutez un achat ou une vente. Vous pouvez toujours
         les corriger avec ceux de votre avis d’opéré. Frais d’un ordre = le plus grand entre le minimum et (part fixe +

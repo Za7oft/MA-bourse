@@ -1,3 +1,4 @@
+import { TitreRepliable } from './Repliable';
 import { useState } from 'react';
 import { euros, nombre } from '../format';
 import { calculerFrais, placeDuCode, tarifPour, type Parametres } from '../frais';
@@ -84,12 +85,7 @@ export function CollerOperations({
 
   return (
     <section>
-      <div className="entete-section">
-        <h2>Coller des opérations</h2>
-        <button onClick={() => setOuvert(!ouvert)} aria-expanded={ouvert}>
-          {ouvert ? 'Replier' : 'Ouvrir'}
-        </button>
-      </div>
+      <TitreRepliable titre="Coller des opérations" ouvert={ouvert} onBasculer={() => setOuvert(!ouvert)} />
       {ouvert && (
         <>
           <p className="sous">

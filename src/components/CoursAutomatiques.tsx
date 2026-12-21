@@ -1,3 +1,4 @@
+import { TitreRepliable } from './Repliable';
 import { useState } from 'react';
 import { expliquerErreur, normaliserRelais, recupererCours } from '../coursAuto';
 import { adresseLecture, coursDeLaFeuille, formuleGoogle, separateurGoogle } from '../coursGoogle';
@@ -19,12 +20,7 @@ export function CoursAutomatiques({ relais, feuilleGoogle, codes, onChange, onFe
 
   return (
     <section>
-      <div className="entete-section">
-        <h2>Cours automatiques</h2>
-        <button onClick={() => setOuvert(!ouvert)} aria-expanded={ouvert}>
-          {ouvert ? 'Replier' : feuilleGoogle ? 'Réglages' : 'Installer'}
-        </button>
-      </div>
+      <TitreRepliable titre="Cours automatiques" ouvert={ouvert} onBasculer={() => setOuvert(!ouvert)} />
       <p className="sous">
         {feuilleGoogle
           ? 'Activés : les cours viennent de Google, par votre feuille Google Sheets. Seuls les codes des actions y figurent.'
@@ -83,7 +79,12 @@ function ReglageGoogle({
 
   const tester = async () => {
     const l = lien.trim();
-    if (!adresseLecture(l)) return setTest({ ok: false, message: 'Collez le lien de votre feuille Google Sheets (il commence par https://docs.google.com/spreadsheets/).' });
+    if (!adresseLecture(l))
+      return setTest({
+        ok: false,
+        message:
+          'Collez le lien de votre feuille Google Sheets (il commence par https://docs.google.com/spreadsheets/).',
+      });
     setEnTest(true);
     setTest(null);
     try {
@@ -111,8 +112,8 @@ function ReglageGoogle({
     <div className="reglage-google">
       <h3>Par Google Sheets (conseillé)</h3>
       <p className="sous">
-        Google Sheets (le tableur gratuit de Google) sait donner le cours d’une action. Vous lui confiez une formule qui ne
-        contient que les codes de vos actions (jamais vos quantités ni vos montants), et l’application vient lire le
+        Google Sheets (le tableur gratuit de Google) sait donner le cours d’une action. Vous lui confiez une formule qui
+        ne contient que les codes de vos actions (jamais vos quantités ni vos montants), et l’application vient lire le
         résultat. Il faut votre compte Google habituel (celui du téléphone), rien à payer. À faire une seule fois.
       </p>
       <ol className="guide">
@@ -154,10 +155,10 @@ function ReglageGoogle({
           <a className="bouton" href="https://docs.google.com/spreadsheets/create" target="_blank" rel="noreferrer">
             Créer la feuille Google
           </a>{' '}
-          : une feuille vide s’ouvre. Pas besoin d’installer l’application Google Sheets : Samsung Internet suffit.
-          Si Google propose d’installer l’application, refusez ; si la feuille ne se laisse pas modifier, touchez le
-          menu ≡ de Samsung Internet puis <strong>« Version ordinateur »</strong>. Google peut demander de vous
-          connecter avec votre compte Google (celui du Play Store).
+          : une feuille vide s’ouvre. Pas besoin d’installer l’application Google Sheets : Samsung Internet suffit. Si
+          Google propose d’installer l’application, refusez ; si la feuille ne se laisse pas modifier, touchez le menu ≡
+          de Samsung Internet puis <strong>« Version ordinateur »</strong>. Google peut demander de vous connecter avec
+          votre compte Google (celui du Play Store).
         </li>
         <li>
           Touchez deux fois la case <strong>A1</strong> (en haut à gauche), appuyez longuement et choisissez{' '}
@@ -170,8 +171,8 @@ function ReglageGoogle({
         </li>
         <li>
           Touchez <strong>Partager</strong> (le bonhomme avec un +), puis « Accès général » ou « Modifier » sous « Accès
-          limité », et choisissez <strong>« Tous les utilisateurs disposant du lien »</strong> (en lecture seule,
-          « Lecteur »). Touchez ensuite <strong>« Copier le lien »</strong>.
+          limité », et choisissez <strong>« Tous les utilisateurs disposant du lien »</strong> (en lecture seule, «
+          Lecteur »). Touchez ensuite <strong>« Copier le lien »</strong>.
         </li>
         <li>Revenez ici, collez le lien ci-dessous et touchez « Tester et enregistrer ».</li>
       </ol>
@@ -204,9 +205,9 @@ function ReglageGoogle({
       </div>
       {test && <p className={test.ok ? 'note' : 'erreur'}>{test.message}</p>}
       <p className="sous">
-        Quand vous achetez une nouvelle action, revenez ici : « Copier la formule », puis recollez-la dans la case A1. Les
-        cours de Google ont jusqu’à 20 minutes de retard. Toute personne qui aurait le lien verrait la liste de vos codes
-        d’actions, rien d’autre.
+        Quand vous achetez une nouvelle action, revenez ici : « Copier la formule », puis recollez-la dans la case A1.
+        Les cours de Google ont jusqu’à 20 minutes de retard. Toute personne qui aurait le lien verrait la liste de vos
+        codes d’actions, rien d’autre.
       </p>
     </div>
   );
@@ -229,7 +230,10 @@ function ReglageRelais({ relais, onChange }: { relais?: string; onChange: (relai
       onChange(a);
       setTest(
         c
-          ? { ok: true, message: `Le relais fonctionne : ${c.nom || 'Air Liquide'} à ${String(c.prix).replace('.', ',')} €. Adresse enregistrée.` }
+          ? {
+              ok: true,
+              message: `Le relais fonctionne : ${c.nom || 'Air Liquide'} à ${String(c.prix).replace('.', ',')} €. Adresse enregistrée.`,
+            }
           : {
               ok: false,
               message: `Adresse enregistrée : le relais répond, mais ${expliquerErreur(erreurs['AI.PA'] ?? 'pas de cours')}.`,
@@ -244,8 +248,8 @@ function ReglageRelais({ relais, onChange }: { relais?: string; onChange: (relai
   return (
     <div>
       <p className="sous">
-        Un relais à votre nom chez Vercel interroge Yahoo Finance. Yahoo refuse souvent ces demandes (« trop de
-        demandes ») : à garder seulement en secours, et pour chercher une action par son nom ou son ISIN dans « Nouvelle
+        Un relais à votre nom chez Vercel interroge Yahoo Finance. Yahoo refuse souvent ces demandes (« trop de demandes
+        ») : à garder seulement en secours, et pour chercher une action par son nom ou son ISIN dans « Nouvelle
         opération ».
       </p>
       <label>

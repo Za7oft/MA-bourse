@@ -21,6 +21,7 @@ import { Positions } from './components/Positions';
 import { Repartition } from './components/Repartition';
 import { FormulaireTransaction, type TitreConnu } from './components/FormulaireTransaction';
 import { CollerOperations } from './components/CollerOperations';
+import { Repliable } from './components/Repliable';
 import { Historique } from './components/Historique';
 import { Comptes } from './components/Comptes';
 import { FraisParDefaut } from './components/FraisParDefaut';
@@ -399,67 +400,78 @@ export default function App() {
               }).total
             }
           />
-          <Resume
-            r={resume}
-            positions={positionsVues}
-            transactions={transactionsVues}
-            comptes={comptes}
-            tmi={donnees.parametres?.tmi ?? 30}
-            onTmi={(tmi) =>
-              setDonnees((prec) => ({ ...prec, parametres: { ...(prec.parametres ?? parametresVides()), tmi } }))
-            }
-          />
-          <Positions
-            positions={positionsVues}
-            transactions={transactionsVues}
-            comptes={comptes}
-            afficherCompte={vueTous}
-            onCours={majCours}
-            onModifier={modifier}
-            onDevise={changerDevise}
-            tauxActuel={tauxActuel}
-            erreurTaux={erreurTaux}
-            infosCours={donnees.infosCours ?? {}}
-            coursActifs={coursActifs}
-            etatCours={etatCours}
-            onMajCours={majCoursAuto}
-            parametres={donnees.parametres}
-            tmi={donnees.parametres?.tmi ?? 30}
-            plans={donnees.plans}
-            onPlan={(cle, lignes) => setDonnees((prec) => ({ ...prec, plans: { ...prec.plans, [cle]: lignes } }))}
-            onSupprimerValeur={(compteId, ticker) =>
-              setDonnees((prec) => ({
-                ...prec,
-                transactions: prec.transactions.filter((t) => !(t.compteId === compteId && t.ticker === ticker)),
-              }))
-            }
-          />
-          <Repartition positions={positionsVues} />
-          <FormulaireTransaction
-            comptes={comptes}
-            compteParDefaut={compteChoisi?.id ?? comptes[0].id}
-            onAjout={ajouter}
-            titresConnus={titresConnus}
-            parametres={donnees.parametres}
-            deviseDe={deviseDe}
-            relais={relais}
-          />
+          <Repliable cle="resume" titre="Résumé">
+            <Resume
+              r={resume}
+              positions={positionsVues}
+              transactions={transactionsVues}
+              comptes={comptes}
+              tmi={donnees.parametres?.tmi ?? 30}
+              onTmi={(tmi) =>
+                setDonnees((prec) => ({ ...prec, parametres: { ...(prec.parametres ?? parametresVides()), tmi } }))
+              }
+            />
+          </Repliable>
+          <Repliable cle="positions" titre="Positions">
+            <Positions
+              positions={positionsVues}
+              transactions={transactionsVues}
+              comptes={comptes}
+              afficherCompte={vueTous}
+              onCours={majCours}
+              onModifier={modifier}
+              onDevise={changerDevise}
+              tauxActuel={tauxActuel}
+              erreurTaux={erreurTaux}
+              infosCours={donnees.infosCours ?? {}}
+              coursActifs={coursActifs}
+              etatCours={etatCours}
+              onMajCours={majCoursAuto}
+              parametres={donnees.parametres}
+              tmi={donnees.parametres?.tmi ?? 30}
+              plans={donnees.plans}
+              onPlan={(cle, lignes) => setDonnees((prec) => ({ ...prec, plans: { ...prec.plans, [cle]: lignes } }))}
+              onSupprimerValeur={(compteId, ticker) =>
+                setDonnees((prec) => ({
+                  ...prec,
+                  transactions: prec.transactions.filter((t) => !(t.compteId === compteId && t.ticker === ticker)),
+                }))
+              }
+            />
+          </Repliable>
+          <Repliable cle="repartition" titre="Répartition">
+            <Repartition positions={positionsVues} />
+          </Repliable>
+          <Repliable cle="nouvelle" titre="Nouvelle opération">
+            <FormulaireTransaction
+              comptes={comptes}
+              compteParDefaut={compteChoisi?.id ?? comptes[0].id}
+              onAjout={ajouter}
+              titresConnus={titresConnus}
+              parametres={donnees.parametres}
+              deviseDe={deviseDe}
+              relais={relais}
+            />
+          </Repliable>
           <CollerOperations
             comptes={comptes}
             compteParDefaut={compteChoisi?.id ?? comptes[0].id}
             parametres={donnees.parametres}
             onAjout={ajouterPlusieurs}
           />
-          <Historique
-            transactions={transactionsVues}
-            comptes={comptes}
-            afficherCompte={vueTous}
-            onSupprimer={supprimer}
-            onModifier={modifier}
-          />
+          <Repliable cle="historique" titre="Historique">
+            <Historique
+              transactions={transactionsVues}
+              comptes={comptes}
+              afficherCompte={vueTous}
+              onSupprimer={supprimer}
+              onModifier={modifier}
+            />
+          </Repliable>
         </>
       )}
 
+      <Repliable cle="comptes" titre="Mes comptes" ouvertParDefaut={false}>
       <Comptes
         comptes={comptes}
         transactions={donnees.transactions}
@@ -467,6 +479,7 @@ export default function App() {
         onSupprimer={supprimerCompte}
         onToutEffacer={toutEffacer}
       />
+      </Repliable>
 
       <CoursAutomatiques
         relais={relais}
