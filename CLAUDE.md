@@ -76,7 +76,7 @@ Application de suivi d'un portefeuille boursier (PEA, compte-titres), utilisée 
 
 ## Questions en suspens
 
-- Cours automatiques : Yahoo et Stooq refusent les demandes venant de Vercel. Le 22/12/2026, l'utilisatrice m'a demandé de choisir « quelque chose qui marche » : Google Sheets. À confirmer sur son téléphone (installation de la feuille).
+- Cours automatiques : Yahoo et Stooq refusent les demandes venant de Vercel. Le 22/12/2026, l'utilisatrice m'a demandé de choisir « quelque chose qui marche » : Google Sheets. Feuille créée sur son ordinateur le 21/12/2026 : 26 cours lus sur le téléphone. Reste à valider l'étape 5.
 
 - Mise en page : l'utilisatrice n'est pas convaincue par la disposition actuelle (boutons, champs) ; à revoir, peut-être avant les autres étapes.
 - Import des données existantes : elle a déjà ses données ailleurs et ne veut pas tout ressaisir. Format à connaître (tableur, fichier du site de ZA, PDF ?). Import fait sur le téléphone, sans que les données passent par Claude.
