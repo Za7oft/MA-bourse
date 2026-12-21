@@ -259,7 +259,8 @@ export default function App() {
     if (coursLances.current || !coursActifs || codesSuivis.length === 0) return;
     coursLances.current = true;
     const derniere = Number(localStorage.getItem('ma-bourse:cours-maj') ?? 0);
-    if (Date.now() - derniere > 15 * 60 * 1000) void majCoursAuto();
+    // La feuille Google se relit à chaque ouverture ; le relais Yahoo, au plus toutes les 15 min.
+    if (feuilleGoogle || Date.now() - derniere > 15 * 60 * 1000) void majCoursAuto();
   });
 
   const importer = async (f: File) => {
