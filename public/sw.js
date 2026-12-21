@@ -12,7 +12,9 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     (async () => {
       try {
-        const rep = await fetch(req);
+        // La page elle-même : toujours redemander au serveur (sinon le navigateur peut garder
+        // l'ancienne version jusqu'à 10 minutes). Les autres fichiers changent de nom à chaque version.
+        const rep = req.mode === 'navigate' ? await fetch(req.url, { cache: 'no-cache' }) : await fetch(req);
         if (rep.ok) {
           const c = await caches.open(CACHE);
           c.put(req, rep.clone());
