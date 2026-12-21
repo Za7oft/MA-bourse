@@ -29,6 +29,8 @@ export interface Parametres {
   tauxTTF: number;
   /** Adresse du relais des cours automatiques (ex. https://ma-bourse.vercel.app). */
   relais?: string;
+  /** Lien de la feuille Google Sheets qui donne les cours (fonction GOOGLEFINANCE). */
+  feuilleGoogle?: string;
 }
 
 export const TAUX_TTF_DEFAUT = 0.4;

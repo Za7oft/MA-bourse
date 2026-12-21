@@ -268,3 +268,14 @@ button.lien { background: none; border: 0; padding: 4px 0; color: var(--accent);
 .resultats-recherche button { width: 100%; text-align: left; font-weight: 400; }
 .table-positions tr.ligne-action td { white-space: normal; }
 .resume-action-chiffres > * { min-width: 0; overflow-wrap: anywhere; }
+
+.reglage-google h3 { margin: 0.2rem 0 0.4rem; font-size: 1rem; }
+.reglage-google .formule {
+  display: block;
+  width: 100%;
+  margin-top: 0.4rem;
+  font-family: monospace;
+  font-size: 0.75rem;
+  box-sizing: border-box;
+}
+.cours-auto details { margin-top: 1rem; }

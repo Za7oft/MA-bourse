@@ -19,7 +19,7 @@ interface Props {
   tauxActuel: TauxDate | null;
   erreurTaux: string | null;
   infosCours: Record<string, InfoCours>;
-  relaisActif: boolean;
+  coursActifs: boolean;
   etatCours: { enCours: boolean; message: string | null; erreurs: Record<string, string> };
   onMajCours: () => void;
 }
@@ -49,7 +49,7 @@ export function Positions({
   tauxActuel,
   erreurTaux,
   infosCours,
-  relaisActif,
+  coursActifs,
   etatCours,
   onMajCours,
 }: Props) {
@@ -102,7 +102,7 @@ export function Positions({
           Afficher les actions entièrement vendues
         </label>
       </div>
-      {relaisActif && (
+      {coursActifs && (
         <div className="maj-cours">
           <button onClick={onMajCours} disabled={etatCours.enCours}>
             {etatCours.enCours ? 'Mise à jour…' : 'Mettre à jour les cours'}
@@ -263,9 +263,11 @@ function ResumeAction({
             <span className="sous origine-cours">
               {' '}
               {info
-                ? `Yahoo ${info.heure ? heureCours(info.heure) : ''}${
-                    /paris|xetra|ger|fra/i.test(info.place) ? ', différé 15 min' : ''
-                  }`
+                ? info.place === 'Google'
+                  ? `Google ${info.heure ? heureCours(info.heure) : ''}, différé jusqu’à 20 min`
+                  : `Yahoo ${info.heure ? heureCours(info.heure) : ''}${
+                      /paris|xetra|ger|fra/i.test(info.place) ? ', différé 15 min' : ''
+                    }`
                 : 'tapé à la main'}
             </span>
           )}

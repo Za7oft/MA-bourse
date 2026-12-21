@@ -12,9 +12,10 @@ import {
   useEtatSauvegarde,
   valider,
 } from './storage';
-import type { Compte, Devise, Position, Transaction } from './types';
+import { estOperationTitre, type Compte, type Devise, type Position, type Transaction } from './types';
 import { tauxDuJourDe, useTauxActuel } from './taux';
-import { recupererCours } from './coursAuto';
+import { recupererCours, type CoursRecu } from './coursAuto';
+import { coursDeLaFeuille } from './coursGoogle';
 import { Resume } from './components/Resume';
 import { Positions } from './components/Positions';
 import { Repartition } from './components/Repartition';
@@ -164,19 +165,55 @@ export default function App() {
     setDonnees({ ...donnees, cours, infosCours });
   };
 
-  // Cours automatiques, par le relais (Yahoo Finance) : à l'ouverture (au plus toutes les 15 min) et sur demande.
+  // Cours automatiques : par Google Sheets (conseillé) et/ou par le relais (Yahoo Finance).
+  // À l'ouverture (au plus toutes les 15 min) et sur demande.
   const relais = donnees.parametres?.relais;
+  const feuilleGoogle = donnees.parametres?.feuilleGoogle;
+  const coursActifs = !!relais || !!feuilleGoogle;
   const [etatCours, setEtatCours] = useState<{ enCours: boolean; message: string | null; erreurs: Record<string, string> }>({
     enCours: false,
     message: null,
     erreurs: {},
   });
   const codesSuivis = [...new Set(positions.filter((p) => p.quantite > 0).map((p) => p.ticker))];
+  // Tous les codes déjà utilisés (pour la formule Google, qui sert aussi aux actions vendues puis rachetées).
+  const tousLesCodes = [...new Set(donnees.transactions.filter(estOperationTitre).map((t) => t.ticker))];
   const majCoursAuto = async () => {
-    if (!relais || codesSuivis.length === 0) return;
+    if (!coursActifs || codesSuivis.length === 0) return;
     setEtatCours({ enCours: true, message: null, erreurs: {} });
     try {
-      const { cours: recus, erreurs } = await recupererCours(relais, codesSuivis);
+      let recus: Record<string, CoursRecu> = {};
+      let erreurs: Record<string, string> = {};
+      let reste = codesSuivis;
+      if (feuilleGoogle) {
+        try {
+          const g = await coursDeLaFeuille(feuilleGoogle);
+          const maintenant = Date.now();
+          for (const code of codesSuivis) {
+            const prix = g.cours[code.toUpperCase()];
+            if (prix != null) recus[code] = { prix, devise: deviseDe(code), heure: maintenant, place: 'Google', nom: '' };
+            else
+              erreurs[code] = g.presents.includes(code.toUpperCase())
+                ? 'Google ne connaît pas ce code'
+                : 'pas encore dans la feuille Google : recopiez la formule (Cours automatiques)';
+          }
+        } catch (e) {
+          if (!relais) throw e;
+          erreurs = Object.fromEntries(codesSuivis.map((c) => [c, (e as Error).message]));
+        }
+        reste = Object.keys(erreurs);
+      }
+      // Ce que Google n'a pas donné : on essaie le relais Yahoo, s'il est installé.
+      if (relais && reste.length > 0) {
+        try {
+          const y = await recupererCours(relais, reste);
+          recus = { ...recus, ...y.cours };
+          for (const c of reste) if (y.cours[c]) delete erreurs[c];
+          if (!feuilleGoogle) erreurs = y.erreurs;
+        } catch (e) {
+          if (!feuilleGoogle) throw e;
+        }
+      }
       const monnaies: Record<string, string> = {};
       for (const [code, c] of Object.entries(recus)) {
         if (c.devise !== 'EUR' && c.devise !== 'USD') {
@@ -192,7 +229,7 @@ export default function App() {
           cours[code] = c.prix;
           infosCours[code] = { heure: c.heure, place: c.place };
           // La monnaie donnée par Yahoo fait foi, sauf choix fait à la main.
-          if (!prec.devises?.[code]) devises[code] = monnaies[code] as Devise;
+          if (!prec.devises?.[code] && c.place !== 'Google') devises[code] = monnaies[code] as Devise;
         }
         return { ...prec, cours, infosCours, devises };
       });
@@ -209,7 +246,7 @@ export default function App() {
   };
   const coursLances = useRef(false);
   useEffect(() => {
-    if (coursLances.current || !relais || codesSuivis.length === 0) return;
+    if (coursLances.current || !coursActifs || codesSuivis.length === 0) return;
     coursLances.current = true;
     const derniere = Number(localStorage.getItem('ma-bourse:cours-maj') ?? 0);
     if (Date.now() - derniere > 15 * 60 * 1000) void majCoursAuto();
@@ -344,7 +381,7 @@ export default function App() {
             tauxActuel={tauxActuel}
             erreurTaux={erreurTaux}
             infosCours={donnees.infosCours ?? {}}
-            relaisActif={!!relais}
+            coursActifs={coursActifs}
             etatCours={etatCours}
             onMajCours={majCoursAuto}
           />
@@ -378,9 +415,18 @@ export default function App() {
 
       <CoursAutomatiques
         relais={relais}
+        feuilleGoogle={feuilleGoogle}
+        codes={tousLesCodes}
         onChange={(r) =>
-          setDonnees({ ...donnees, parametres: { ...(donnees.parametres ?? parametresVides()), relais: r || undefined } })
+          setDonnees((prec) => ({ ...prec, parametres: { ...(prec.parametres ?? parametresVides()), relais: r || undefined } }))
         }
+        onFeuille={(f) =>
+          setDonnees((prec) => ({
+            ...prec,
+            parametres: { ...(prec.parametres ?? parametresVides()), feuilleGoogle: f || undefined },
+          }))
+        }
+        onMajCours={majCoursAuto}
       />
 
       <FraisParDefaut

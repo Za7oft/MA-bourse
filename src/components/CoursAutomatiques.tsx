@@ -1,14 +1,187 @@
 import { useState } from 'react';
 import { expliquerErreur, normaliserRelais, recupererCours } from '../coursAuto';
+import { adresseLecture, coursDeLaFeuille, formuleGoogle } from '../coursGoogle';
 
 interface Props {
   relais?: string;
+  feuilleGoogle?: string;
+  /** Codes de toutes les actions du portefeuille (pour la formule Google). */
+  codes: string[];
   onChange: (relais: string) => void;
+  onFeuille: (lien: string) => void;
+  onMajCours: () => void;
 }
 
-/** Réglage des cours automatiques : adresse du relais, test, et guide pour l'installer. */
-export function CoursAutomatiques({ relais, onChange }: Props) {
-  const [ouvert, setOuvert] = useState(!relais);
+/** Réglage des cours automatiques : par Google Sheets (conseillé), ou par le relais Yahoo. */
+export function CoursAutomatiques({ relais, feuilleGoogle, codes, onChange, onFeuille, onMajCours }: Props) {
+  const [ouvert, setOuvert] = useState(!feuilleGoogle);
+  const { formule, refuses } = formuleGoogle(codes);
+
+  return (
+    <section>
+      <div className="entete-section">
+        <h2>Cours automatiques</h2>
+        <button onClick={() => setOuvert(!ouvert)} aria-expanded={ouvert}>
+          {ouvert ? 'Replier' : feuilleGoogle ? 'Réglages' : 'Installer'}
+        </button>
+      </div>
+      <p className="sous">
+        {feuilleGoogle
+          ? 'Activés : les cours viennent de Google, par votre feuille Google Sheets. Seuls les codes des actions y figurent.'
+          : relais
+            ? 'Activés par le relais Yahoo, qui ne répond pas toujours. Conseillé : passer par Google Sheets (ci-dessous).'
+            : 'Pas encore activés : les cours se tapent à la main.'}
+      </p>
+      {ouvert && (
+        <div className="cours-auto">
+          <ReglageGoogle
+            feuilleGoogle={feuilleGoogle}
+            formule={formule}
+            refuses={refuses}
+            onFeuille={onFeuille}
+            onMajCours={onMajCours}
+            codes={codes}
+          />
+          <details>
+            <summary>Autre méthode : relais Yahoo (peu fiable)</summary>
+            <ReglageRelais relais={relais} onChange={onChange} />
+          </details>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ReglageGoogle({
+  feuilleGoogle,
+  formule,
+  refuses,
+  codes,
+  onFeuille,
+  onMajCours,
+}: {
+  feuilleGoogle?: string;
+  formule: string;
+  refuses: string[];
+  codes: string[];
+  onFeuille: (lien: string) => void;
+  onMajCours: () => void;
+}) {
+  const [lien, setLien] = useState(feuilleGoogle ?? '');
+  const [copie, setCopie] = useState<string | null>(null);
+  const [test, setTest] = useState<{ ok: boolean; message: string } | null>(null);
+  const [enTest, setEnTest] = useState(false);
+
+  const copier = async () => {
+    try {
+      await navigator.clipboard.writeText(formule);
+      setCopie('Formule copiée. Collez-la dans la case A1 de votre feuille Google.');
+    } catch {
+      setCopie('Copie impossible : sélectionnez la formule ci-dessous et copiez-la.');
+    }
+  };
+
+  const tester = async () => {
+    const l = lien.trim();
+    if (!adresseLecture(l)) return setTest({ ok: false, message: 'Collez le lien de votre feuille Google Sheets (il commence par https://docs.google.com/spreadsheets/).' });
+    setEnTest(true);
+    setTest(null);
+    try {
+      const { cours, presents } = await coursDeLaFeuille(l);
+      onFeuille(l);
+      const manquants = codes.map((c) => c.toUpperCase()).filter((c) => !presents.includes(c) && !refuses.includes(c));
+      const exemple = Object.entries(cours)[0];
+      setTest({
+        ok: true,
+        message:
+          `Ça marche : ${Object.keys(cours).length} cours lus${exemple ? ` (par exemple ${exemple[0]} à ${String(exemple[1]).replace('.', ',')})` : ''}. Lien enregistré.` +
+          (manquants.length ? ` Il manque ${manquants.join(', ')} : recopiez la formule dans la case A1.` : ''),
+      });
+      onMajCours();
+    } catch (e) {
+      setTest({ ok: false, message: (e as Error).message });
+    }
+    setEnTest(false);
+  };
+
+  return (
+    <div className="reglage-google">
+      <h3>Par Google Sheets (conseillé)</h3>
+      <p className="sous">
+        Google Sheets (le tableur gratuit de Google) sait donner le cours d’une action. Vous lui confiez une formule qui ne
+        contient que les codes de vos actions (jamais vos quantités ni vos montants), et l’application vient lire le
+        résultat. Il faut votre compte Google habituel (celui du téléphone), rien à payer. À faire une seule fois.
+      </p>
+      <ol className="guide">
+        <li>
+          Touchez ce bouton :{' '}
+          <button className="principal" onClick={copier} disabled={!formule}>
+            Copier la formule
+          </button>
+          {copie && <span className="note"> {copie}</span>}
+          {!formule && <span className="erreur"> Ajoutez d’abord une action dans le portefeuille.</span>}
+          {formule && (
+            <textarea className="formule" readOnly value={formule} rows={3} onFocus={(e) => e.target.select()} />
+          )}
+          {refuses.length > 0 && (
+            <span className="sous">
+              Google ne comprend pas ces codes : {refuses.join(', ')} (leur cours restera à taper à la main).
+            </span>
+          )}
+        </li>
+        <li>
+          Ouvrez l’application <strong>Google Sheets</strong> (ou <strong>sheets.google.com</strong> dans Samsung
+          Internet) et créez une feuille vide avec le bouton <strong>+</strong>. Donnez-lui un nom, par exemple « Cours ».
+        </li>
+        <li>
+          Touchez deux fois la case <strong>A1</strong> (en haut à gauche), appuyez longuement et choisissez{' '}
+          <strong>« Coller »</strong>, puis validez avec ✓. Après quelques secondes, la case affiche les cours.
+        </li>
+        <li>
+          Touchez <strong>Partager</strong> (le bonhomme avec un +), puis « Accès général » ou « Modifier » sous « Accès
+          limité », et choisissez <strong>« Tous les utilisateurs disposant du lien »</strong> (en lecture seule,
+          « Lecteur »). Touchez ensuite <strong>« Copier le lien »</strong>.
+        </li>
+        <li>Revenez ici, collez le lien ci-dessous et touchez « Tester et enregistrer ».</li>
+      </ol>
+      <label>
+        Lien de votre feuille Google
+        <input
+          value={lien}
+          onChange={(e) => setLien(e.target.value)}
+          placeholder="https://docs.google.com/spreadsheets/d/…"
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+        />
+      </label>
+      <div className="boutons">
+        <button className="principal" onClick={tester} disabled={enTest}>
+          {enTest ? 'Test en cours…' : 'Tester et enregistrer'}
+        </button>
+        {feuilleGoogle && (
+          <button
+            onClick={() => {
+              onFeuille('');
+              setLien('');
+              setTest(null);
+            }}
+          >
+            Désactiver
+          </button>
+        )}
+      </div>
+      {test && <p className={test.ok ? 'note' : 'erreur'}>{test.message}</p>}
+      <p className="sous">
+        Quand vous achetez une nouvelle action, revenez ici : « Copier la formule », puis recollez-la dans la case A1. Les
+        cours de Google ont jusqu’à 20 minutes de retard. Toute personne qui aurait le lien verrait la liste de vos codes
+        d’actions, rien d’autre.
+      </p>
+    </div>
+  );
+}
+
+function ReglageRelais({ relais, onChange }: { relais?: string; onChange: (relais: string) => void }) {
   const [adresse, setAdresse] = useState(relais ?? '');
   const [test, setTest] = useState<{ ok: boolean; message: string } | null>(null);
   const [enTest, setEnTest] = useState(false);
@@ -20,19 +193,17 @@ export function CoursAutomatiques({ relais, onChange }: Props) {
     setEnTest(true);
     setTest(null);
     try {
-      // Une action très connue (Air Liquide, Paris) sert d'essai.
       const { cours, erreurs } = await recupererCours(a, ['AI.PA']);
       const c = cours['AI.PA'];
-      // Le relais répond : son adresse est bonne, on la garde même si Yahoo refuse pour l'instant.
       onChange(a);
-      if (c) {
-        setTest({ ok: true, message: `Le relais fonctionne : ${c.nom || 'Air Liquide'} à ${String(c.prix).replace('.', ',')} €. Adresse enregistrée.` });
-      } else {
-        setTest({
-          ok: false,
-          message: `Adresse enregistrée : le relais répond, mais ${expliquerErreur(erreurs['AI.PA'] ?? 'pas de cours')}. L’application réessaiera toute seule à la prochaine ouverture.`,
-        });
-      }
+      setTest(
+        c
+          ? { ok: true, message: `Le relais fonctionne : ${c.nom || 'Air Liquide'} à ${String(c.prix).replace('.', ',')} €. Adresse enregistrée.` }
+          : {
+              ok: false,
+              message: `Adresse enregistrée : le relais répond, mais ${expliquerErreur(erreurs['AI.PA'] ?? 'pas de cours')}.`,
+            },
+      );
     } catch (e) {
       setTest({ ok: false, message: (e as Error).message });
     }
@@ -40,88 +211,40 @@ export function CoursAutomatiques({ relais, onChange }: Props) {
   };
 
   return (
-    <section>
-      <div className="entete-section">
-        <h2>Cours automatiques</h2>
-        <button onClick={() => setOuvert(!ouvert)} aria-expanded={ouvert}>
-          {ouvert ? 'Replier' : relais ? 'Réglages' : 'Installer'}
-        </button>
-      </div>
+    <div>
       <p className="sous">
-        {relais
-          ? 'Activés : les cours viennent de Yahoo Finance, par votre relais. Seuls les codes des actions sont envoyés.'
-          : 'Pas encore activés : les cours se tapent à la main.'}
+        Un relais à votre nom chez Vercel interroge Yahoo Finance. Yahoo refuse souvent ces demandes (« trop de
+        demandes ») : à garder seulement en secours, et pour chercher une action par son nom ou son ISIN dans « Nouvelle
+        opération ».
       </p>
-      {ouvert && (
-        <div className="cours-auto">
-          <label>
-            Adresse de votre relais
-            <input
-              value={adresse}
-              onChange={(e) => setAdresse(e.target.value)}
-              placeholder="ex. ma-bourse.vercel.app"
-              inputMode="url"
-              autoCapitalize="none"
-              autoCorrect="off"
-            />
-          </label>
-          <div className="boutons">
-            <button className="principal" onClick={tester} disabled={enTest}>
-              {enTest ? 'Test en cours…' : 'Tester et enregistrer'}
-            </button>
-            {relais && (
-              <button
-                onClick={() => {
-                  onChange('');
-                  setAdresse('');
-                  setTest(null);
-                }}
-              >
-                Désactiver
-              </button>
-            )}
-          </div>
-          {test && <p className={test.ok ? 'note' : 'erreur'}>{test.message}</p>}
-
-          <details open={!relais}>
-            <summary>Comment installer le relais (une seule fois, 5 minutes)</summary>
-            <p className="sous">
-              Yahoo Finance refuse d’être interrogé directement par une application web. Un petit relais gratuit, à votre
-              nom chez Vercel, va chercher les cours pour elle. Vous vous connectez avec votre compte GitHub : pas de
-              nouveau mot de passe.
-            </p>
-            <ol className="guide">
-              <li>
-                Ouvrez <strong>vercel.com/new</strong> dans Samsung Internet.
-              </li>
-              <li>
-                Touchez <strong>« Continue with GitHub »</strong>, puis acceptez (« Authorize Vercel »). Si Vercel demande
-                un type de compte, choisissez <strong>« Hobby »</strong> (gratuit) et tapez un nom, par exemple votre
-                pseudo.
-              </li>
-              <li>
-                Dans la liste de vos dépôts, à côté de <strong>MA-bourse</strong>, touchez <strong>« Import »</strong>.
-                Si le dépôt n’apparaît pas, touchez « Adjust GitHub App Permissions » et autorisez-le.
-              </li>
-              <li>
-                Ne changez aucun réglage : touchez <strong>« Deploy »</strong> et attendez environ une minute.
-              </li>
-              <li>
-                Quand les confettis apparaissent, touchez <strong>« Continue to Dashboard »</strong>. Copiez l’adresse
-                indiquée sous « Domains » (elle finit par <strong>.vercel.app</strong>).
-              </li>
-              <li>
-                Revenez ici, collez-la dans « Adresse de votre relais » et touchez <strong>« Tester et enregistrer »</strong>.
-              </li>
-            </ol>
-            <p className="sous">
-              Le relais ne voit que les codes des actions (jamais vos quantités ni vos montants) et ne garde rien. Les cours
-              de Paris et d’Allemagne ont environ 15 minutes de retard ; ceux des États-Unis sont presque en direct. Yahoo
-              Finance n’est pas un service officiel : s’il change un jour, vous pourrez toujours taper les cours à la main.
-            </p>
-          </details>
-        </div>
-      )}
-    </section>
+      <label>
+        Adresse de votre relais
+        <input
+          value={adresse}
+          onChange={(e) => setAdresse(e.target.value)}
+          placeholder="ex. ma-bourse.vercel.app"
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+        />
+      </label>
+      <div className="boutons">
+        <button onClick={tester} disabled={enTest}>
+          {enTest ? 'Test en cours…' : 'Tester et enregistrer'}
+        </button>
+        {relais && (
+          <button
+            onClick={() => {
+              onChange('');
+              setAdresse('');
+              setTest(null);
+            }}
+          >
+            Désactiver
+          </button>
+        )}
+      </div>
+      {test && <p className={test.ok ? 'note' : 'erreur'}>{test.message}</p>}
+    </div>
   );
 }
