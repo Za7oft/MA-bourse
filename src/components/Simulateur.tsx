@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { euros, nombre, pourcent } from '../format';
+import { dollars, euros, nombre, pourcent, texteTaux } from '../format';
 import { placeDuCode, tarifPour, type Parametres } from '../frais';
 import { calculerPlusValuesFiscales, TAUX_IR_FORFAITAIRE, TAUX_PRELEVEMENTS_SOCIAUX } from '../portfolio';
 import {
@@ -81,10 +81,20 @@ export function Simulateur({
     dividende,
     fiscal: cto ? { regime, tmi, lots, moinsValues, dateVente: new Date().toISOString().slice(0, 10) } : undefined,
   };
-  const cours = p.devise === 'EUR' ? p.coursActuel : null;
+  const cours = p.coursActuel;
+  // Action en dollars : les prix se tapent en dollars, convertis au taux du jour ; les montants restent en euros.
+  const tauxJour = p.devise === 'USD' && p.coursDevise && p.coursActuel ? p.coursDevise / p.coursActuel : null;
+  const usd = tauxJour != null;
+  const enEur = (x: number) => (tauxJour ? x / tauxJour : x);
+  const px = (eur: number | null) =>
+    eur == null ? '—' : tauxJour ? `${dollars(eur * tauxJour)} (${euros(eur)})` : euros(eur);
+  const monnaie = usd ? '$' : '€';
 
   const [part, setPart] = useState('100');
-  const [prixObjectif, setPrixObjectif] = useState(cours ? String(cours).replace('.', ',') : '');
+  const [prixObjectif, setPrixObjectif] = useState(() => {
+    const v = usd ? p.coursDevise : cours;
+    return v ? String(Math.round(v * 10000) / 10000).replace('.', ',') : '';
+  });
   const [nInverse, setNInverse] = useState('');
   const [prixRachat, setPrixRachat] = useState('');
 
@@ -107,7 +117,7 @@ export function Simulateur({
     );
 
   const partNum = num(part) / 100;
-  const pObj = num(prixObjectif);
+  const pObj = enEur(num(prixObjectif));
   const nObj = partNum > 0 && pObj > 0 ? quantitePourRecuperer(c, pObj, partNum) : null;
   const vObj = nObj ? venteSimulee(c, nObj, pObj) : null;
   const nInv = Math.round(num(nInverse));
@@ -115,7 +125,7 @@ export function Simulateur({
 
   const etapes = planDeVentes(
     c,
-    lignes.map((l) => ({ quantite: Math.round(num(l.quantite)), prix: num(l.prix) })),
+    lignes.map((l) => ({ quantite: Math.round(num(l.quantite)), prix: enEur(num(l.prix)) })),
   );
   const faites = etapes.filter((e): e is NonNullable<typeof e> => e != null);
   const tot = faites.reduce(
@@ -149,7 +159,7 @@ export function Simulateur({
   const derniere = faites[faites.length - 1];
   const prixMoyen = tot.q > 0 ? tot.brut / tot.q : 0;
   const equilibre = tot.q > 0 ? prixRachatEquilibre(c, tot.net, tot.q) : 0;
-  const pR = num(prixRachat);
+  const pR = enEur(num(prixRachat));
   const rendementVente = prixMoyen > 0 ? dividende.net / prixMoyen : 0;
   const coutImmediat = tot.impot + tot.frais;
   const resteValeur = derniere && cours ? derniere.reste * cours : null;
@@ -235,6 +245,13 @@ export function Simulateur({
       )}
       {!cto && <p className="sous">PEA : aucun impôt tant que l’argent reste dans le plan.</p>}
 
+      {usd && tauxJour && (
+        <p className="sous">
+          Action en dollars : les prix se tapent en dollars et sont convertis au taux du jour ({texteTaux(tauxJour)}),
+          l’équivalent en euros est affiché entre parenthèses. Les montants (encaissé, frais, impôt) sont en euros. Les
+          frais sont ceux réglés pour les États-Unis, frais de change compris.
+        </p>
+      )}
       <h4>1. Récupérer ma mise</h4>
       <div className="ligne-champs">
         <label>
@@ -242,7 +259,7 @@ export function Simulateur({
           <input inputMode="decimal" value={part} onChange={(e) => setPart(e.target.value)} />
         </label>
         <label>
-          en vendant au prix de (€)
+          en vendant au prix de ({monnaie})
           <input inputMode="decimal" value={prixObjectif} onChange={(e) => setPrixObjectif(e.target.value)} />
         </label>
       </div>
@@ -279,7 +296,7 @@ export function Simulateur({
                 return (
                   <tr key={h}>
                     <td>{h === 0 ? 'prix tapé' : `+${h} %`}</td>
-                    <td className="num">{euros(prix)}</td>
+                    <td className="num">{px(prix)}</td>
                     <td className="num">{n ?? '—'}</td>
                     <td className="num">{n ? nombre(p.quantite - n) : '—'}</td>
                     <td className="num">{n ? euros(n * dividende.net) : '—'}</td>
@@ -304,7 +321,7 @@ export function Simulateur({
       {nInv > 0 && partNum > 0 && (
         <p>
           {prixInv
-            ? `Il faut vendre au moins à ${euros(prixInv)} pour récupérer ${part} % de la mise${cours ? ` (${pourcent(prixInv / cours - 1)} par rapport au cours)` : ''}.`
+            ? `Il faut vendre au moins à ${px(prixInv)} pour récupérer ${part} % de la mise${cours ? ` (${pourcent(prixInv / cours - 1)} par rapport au cours)` : ''}.`
             : 'Impossible : vous n’avez pas autant d’actions.'}
         </p>
       )}
@@ -320,7 +337,7 @@ export function Simulateur({
           <thead>
             <tr>
               <th>Quantité</th>
-              <th>Prix (€)</th>
+              <th>Prix ({monnaie})</th>
               <th className="num">Montant de la vente</th>
               <th className="num">Frais</th>
               <th className="num">Plus-value avant impôt</th>
@@ -353,6 +370,7 @@ export function Simulateur({
                       value={l.prix}
                       onChange={(ev) => changerLigne(i, 'prix', ev.target.value)}
                     />
+                    {usd && num(l.prix) > 0 && <div className="sous">{euros(enEur(num(l.prix)))}</div>}
                   </td>
                   <td className="num">{e ? euros(e.brut) : ''}</td>
                   <td className="num">{e ? euros(e.frais) : ''}</td>
@@ -390,7 +408,7 @@ export function Simulateur({
           <h4>3. Est-ce que ça vaut le coup ?</h4>
           <ul className="bilan-simu">
             <li>
-              Vous vendez {nombre(tot.q)} actions à {euros(prixMoyen)} en moyenne, soit {euros(tot.brut)}. Plus-value :{' '}
+              Vous vendez {nombre(tot.q)} actions à {px(prixMoyen)} en moyenne, soit {euros(tot.brut)}. Plus-value :{' '}
               {euros(tot.pv)} avant impôt, <strong>{euros(tot.pv - tot.impot)} après impôt</strong>. Argent encaissé :{' '}
               {euros(tot.net)} (mise récupérée + plus-value après impôt).
             </li>
@@ -432,9 +450,8 @@ export function Simulateur({
             )}
             <li>
               Pour racheter {nombre(tot.q)} actions avec cet argent (frais d’achat compris), il faut que le cours
-              descende sous <strong>{euros(equilibre)}</strong> (
-              {pourcent(prixMoyen > 0 ? equilibre / prixMoyen - 1 : 0)} par rapport à votre prix de vente). Au-dessus,
-              vous récupérez moins d’actions qu’avant.
+              descende sous <strong>{px(equilibre)}</strong> ({pourcent(prixMoyen > 0 ? equilibre / prixMoyen - 1 : 0)}{' '}
+              par rapport à votre prix de vente). Au-dessus, vous récupérez moins d’actions qu’avant.
             </li>
             <li>
               Après le plan : il vous reste {nombre(derniere.reste)} actions
@@ -464,7 +481,7 @@ export function Simulateur({
                   return (
                     <tr key={b}>
                       <td>−{b} %</td>
-                      <td className="num">{euros(r)}</td>
+                      <td className="num">{px(r)}</td>
                       <td className="num">{nombre(k)}</td>
                       <td className={`num ${k >= tot.q ? 'pos' : 'neg'}`}>
                         {k >= tot.q ? `+${nombre(k - tot.q)}` : `−${nombre(tot.q - k)}`}
@@ -482,7 +499,7 @@ export function Simulateur({
                       onChange={(e) => setPrixRachat(e.target.value)}
                     />
                   </td>
-                  <td className="num">{pR > 0 ? euros(pR) : ''}</td>
+                  <td className="num">{pR > 0 ? px(pR) : ''}</td>
                   <td className="num">{pR > 0 ? nombre(actionsRachetables(c, tot.net, pR)) : ''}</td>
                   <td className="num">
                     {pR > 0
