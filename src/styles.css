@@ -289,3 +289,15 @@ a.bouton {
   font-weight: 600;
 }
 .supprimer-valeur { margin-left: 0.6rem; font-size: 0.8rem; color: #b91c1c; }
+
+.table-cessions { width: 100%; border-collapse: collapse; }
+.table-cessions th, .table-cessions td { padding: 6px 8px; text-align: right; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
+.table-cessions th:first-child, .table-cessions td:first-child { text-align: left; }
+.table-cessions tr.total td { background: #f3f4f6; }
+@media (max-width: 600px) {
+  .table-cessions thead { display: none; }
+  .table-cessions tr { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid #e5e7eb; padding: 4px 0; }
+  .table-cessions td { border: 0; padding: 2px 4px; font-size: 0.85rem; text-align: right; white-space: normal; }
+  .table-cessions td:first-child { grid-column: 1 / -1; text-align: left; font-weight: 600; }
+  .table-cessions td:not(:first-child)::before { content: attr(data-label); display: block; font-size: 0.7rem; color: #6b7280; }
+}

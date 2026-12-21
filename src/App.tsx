@@ -26,6 +26,7 @@ import { FraisParDefaut } from './components/FraisParDefaut';
 import { CoursAutomatiques } from './components/CoursAutomatiques';
 import { calculerFrais, parametresVides, placeDuCode, TAUX_TTF_DEFAUT, tarifPour } from './frais';
 import { ACompleter } from './components/ACompleter';
+import { Cessions } from './components/Cessions';
 
 const TOUS = 'tous';
 
@@ -402,6 +403,7 @@ export default function App() {
               }))
             }
           />
+          <Cessions transactions={transactionsVues} comptes={comptes} />
           <Repartition positions={positionsVues} />
           <FormulaireTransaction
             comptes={comptes}

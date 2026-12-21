@@ -289,3 +289,33 @@ export function detailPosition(transactions: Transaction[], compteId: string, ti
 }
 
 const nombreTexte = (x: number) => String(x).replace('.', ',');
+
+/** Montant des cessions (ventes) d'une année sur un compte. */
+export interface Cession {
+  annee: string;
+  compteId: string;
+  nbVentes: number;
+  /** Quantité × prix de vente. */
+  brut: number;
+  frais: number;
+  /** Brut moins les frais de vente. */
+  net: number;
+}
+
+/** Total des ventes par année et par compte, de la plus récente à la plus ancienne. */
+export function calculerCessions(transactions: Transaction[]): Cession[] {
+  const parCle = new Map<string, Cession>();
+  for (const t of transactions) {
+    if (t.type !== 'vente' || !(t.quantite > 0)) continue;
+    const annee = t.date.slice(0, 4);
+    const cle = `${annee}|${t.compteId}`;
+    const c = parCle.get(cle) ?? { annee, compteId: t.compteId, nbVentes: 0, brut: 0, frais: 0, net: 0 };
+    const brut = t.quantite * t.prix;
+    c.nbVentes++;
+    c.brut += brut;
+    c.frais += t.frais;
+    c.net += brut - t.frais;
+    parCle.set(cle, c);
+  }
+  return [...parCle.values()].sort((a, b) => b.annee.localeCompare(a.annee) || a.compteId.localeCompare(b.compteId));
+}

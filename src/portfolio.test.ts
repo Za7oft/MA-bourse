@@ -237,3 +237,23 @@ describe('actions cotées en dollars', () => {
     expect(q.partAction).toBeNull();
   });
 });
+
+describe('montant des cessions', () => {
+  it('additionne les ventes par année et par compte, brut et net', async () => {
+    const { calculerCessions } = await import('./portfolio');
+    const v = (id: string, compteId: string, date: string, quantite: number, prix: number, frais: number) =>
+      ({ id, compteId, date, type: 'vente', ticker: 'X.PA', nom: '', quantite, prix, frais }) as Transaction;
+    const r = calculerCessions([
+      v('1', 'cto', '2026-03-01', 10, 150, 3.75),
+      v('2', 'cto', '2026-05-01', 5, 20, 1),
+      v('3', 'pea', '2026-06-01', 2, 50, 0),
+      v('4', 'cto', '2025-06-01', 1, 10, 0),
+      v('5', 'cto', '2026-07-01', 0, 99, 0),
+    ]);
+    expect(r).toEqual([
+      { annee: '2026', compteId: 'cto', nbVentes: 2, brut: 1600, frais: 4.75, net: 1595.25 },
+      { annee: '2026', compteId: 'pea', nbVentes: 1, brut: 100, frais: 0, net: 100 },
+      { annee: '2025', compteId: 'cto', nbVentes: 1, brut: 10, frais: 0, net: 10 },
+    ]);
+  });
+});
