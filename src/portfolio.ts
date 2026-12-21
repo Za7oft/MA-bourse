@@ -112,3 +112,92 @@ function ordre(t: Transaction): number {
 function somme(xs: number[]): number {
   return xs.reduce((a, b) => a + b, 0);
 }
+
+/**
+ * Applique plusieurs modifications d'un coup. Chacune n'est gardée que si l'historique reste cohérent
+ * (par exemple une vente n'est acceptée que si les achats correspondants sont déjà complétés).
+ * Les achats sont essayés avant les ventes, pour qu'une vente puisse s'appuyer sur un achat du même lot.
+ */
+export function appliquerModifications(
+  transactions: Transaction[],
+  modifs: Transaction[],
+): { transactions: Transaction[]; erreurs: Record<string, string> } {
+  const erreurs: Record<string, string> = {};
+  let courant = transactions;
+  const tri = [...modifs].sort((a, b) => a.date.localeCompare(b.date) || ordre(a) - ordre(b));
+  // Plusieurs passages : une vente refusée au premier tour peut passer une fois un achat plus tardif ajouté.
+  let restants = tri;
+  for (let tour = 0; tour < 3 && restants.length > 0; tour++) {
+    const refuses: Transaction[] = [];
+    for (const m of restants) {
+      const essai = courant.map((x) => (x.id === m.id ? m : x));
+      try {
+        calculerPositions(essai, {});
+        courant = essai;
+        delete erreurs[m.id];
+      } catch (e) {
+        erreurs[m.id] = (e as Error).message;
+        refuses.push(m);
+      }
+    }
+    if (refuses.length === restants.length) break;
+    restants = refuses;
+  }
+  return { transactions: courant, erreurs };
+}
+
+export interface LigneAchat {
+  t: Transaction;
+  /** Coût par action, frais inclus. */
+  coutUnitaire: number;
+}
+
+export interface LigneVente {
+  t: Transaction;
+  /** PRU au moment de la vente. */
+  pru: number;
+  /** Montant encaissé, frais déduits. */
+  net: number;
+  /** Plus-value par rapport au PRU (calcul fiscal officiel du compte-titres). */
+  plusValuePru: number;
+}
+
+export interface DetailPosition {
+  achats: LigneAchat[];
+  ventes: LigneVente[];
+  dividendes: Transaction[];
+  /** Achats et ventes dont la quantité reste à saisir. */
+  incompletes: Transaction[];
+}
+
+/** Toutes les lignes d'une action dans un compte, dans l'ordre chronologique. */
+export function detailPosition(transactions: Transaction[], compteId: string, ticker: string): DetailPosition {
+  const lignes = transactions
+    .filter((t) => t.compteId === compteId && t.ticker === ticker && estOperationTitre(t))
+    .sort((a, b) => a.date.localeCompare(b.date) || ordre(a) - ordre(b));
+  const d: DetailPosition = { achats: [], ventes: [], dividendes: [], incompletes: [] };
+  let quantite = 0;
+  let investi = 0;
+  for (const t of lignes) {
+    if (t.type === 'dividende') {
+      d.dividendes.push(t);
+    } else if (!(t.quantite > 0)) {
+      d.incompletes.push(t);
+    } else if (t.type === 'achat') {
+      quantite += t.quantite;
+      investi += t.quantite * t.prix + t.frais;
+      d.achats.push({ t, coutUnitaire: (t.quantite * t.prix + t.frais) / t.quantite });
+    } else {
+      const pru = quantite > 0 ? investi / quantite : 0;
+      const net = t.quantite * t.prix - t.frais;
+      d.ventes.push({ t, pru, net, plusValuePru: net - pru * t.quantite });
+      investi -= pru * Math.min(t.quantite, quantite);
+      quantite -= t.quantite;
+      if (quantite < EPS) {
+        quantite = 0;
+        investi = 0;
+      }
+    }
+  }
+  return d;
+}

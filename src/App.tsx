@@ -1,11 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
-import { calculerPositions, calculerResume } from './portfolio';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { appliquerModifications, calculerPositions, calculerResume } from './portfolio';
 import {
   effacerTout,
   JOURS_AVANT_RAPPEL,
   noterSauvegarde,
   partagerOuTelecharger,
   rappelNecessaire,
+  reprendreQuantites,
   transactionsEnCsv,
   useDonnees,
   useEtatSauvegarde,
@@ -19,6 +20,7 @@ import { FormulaireTransaction } from './components/FormulaireTransaction';
 import { Historique } from './components/Historique';
 import { Comptes } from './components/Comptes';
 import { ACompleter } from './components/ACompleter';
+import { FicheAction } from './components/FicheAction';
 
 const TOUS = 'tous';
 
@@ -72,6 +74,30 @@ export default function App() {
     return null;
   };
 
+  /** Enregistre plusieurs opérations (liste « À compléter ») ; renvoie celles refusées, avec la raison. */
+  const modifierLot = (ts: Transaction[]): Record<string, string> => {
+    const r = appliquerModifications(donnees.transactions, ts);
+    if (r.transactions !== donnees.transactions) setDonnees({ ...donnees, transactions: r.transactions });
+    return r.erreurs;
+  };
+
+  // Fiche d'une action, ouverte en touchant une position. Le bouton « retour » du téléphone la ferme.
+  const [fiche, setFiche] = useState<string | null>(null);
+  const ouvrirFiche = (p: Position) => {
+    history.pushState({ fiche: true }, '');
+    setFiche(`${p.compteId}|${p.ticker}`);
+  };
+  const fermerFiche = useCallback(() => {
+    if (history.state?.fiche) history.back();
+    else setFiche(null);
+  }, []);
+  useEffect(() => {
+    const retour = () => setFiche(null);
+    window.addEventListener('popstate', retour);
+    return () => window.removeEventListener('popstate', retour);
+  }, []);
+  const positionFiche = fiche ? positions.find((p) => `${p.compteId}|${p.ticker}` === fiche) : undefined;
+
   const supprimer = (id: string) =>
     setDonnees({ ...donnees, transactions: donnees.transactions.filter((t) => t.id !== id) });
 
@@ -94,13 +120,25 @@ export default function App() {
 
   const importer = async (f: File) => {
     try {
-      const d = valider(JSON.parse(await f.text()));
-      if (confirm(`Remplacer vos données par les ${d.transactions.length} opérations de ce fichier ?`)) {
-        setDonnees(d);
-        setSelection(TOUS);
-        // Les données restaurées sont déjà dans un fichier de sauvegarde.
-        setTimeout(noterSauvegarde, 0);
+      let d = valider(JSON.parse(await f.text()));
+      if (!confirm(`Remplacer vos données par les ${d.transactions.length} opérations de ce fichier ?`)) return;
+      // Quantités déjà saisies dans l'application : proposer de les garder.
+      const essai = reprendreQuantites(d, donnees);
+      let fusion = false;
+      if (
+        essai.reprises > 0 &&
+        confirm(
+          `Vous avez déjà saisi la quantité de ${essai.reprises} de ces opérations dans l’application. ` +
+            'Les garder ? (OK = garder, Annuler = prendre le fichier tel quel)',
+        )
+      ) {
+        d = essai.donnees;
+        fusion = true;
       }
+      setDonnees(d);
+      setSelection(TOUS);
+      // Les données restaurées telles quelles sont déjà dans un fichier de sauvegarde.
+      if (!fusion) setTimeout(noterSauvegarde, 0);
     } catch (e) {
       alert(e instanceof SyntaxError ? 'Ce fichier n’est pas une sauvegarde de Ma Bourse.' : (e as Error).message);
     }
@@ -186,10 +224,16 @@ export default function App() {
 
       {comptes.length > 0 && (
         <>
-          <ACompleter transactions={transactionsVues} onEnregistrer={modifier} />
+          <ACompleter transactions={transactionsVues} onEnregistrer={modifierLot} />
           <Resume r={resume} />
           <div className="grille">
-            <Positions positions={positionsVues} comptes={comptes} afficherCompte={vueTous} onCours={majCours} />
+            <Positions
+              positions={positionsVues}
+              comptes={comptes}
+              afficherCompte={vueTous}
+              onCours={majCours}
+              onOuvrir={ouvrirFiche}
+            />
             <Repartition positions={positionsVues} />
           </div>
           <FormulaireTransaction
@@ -215,6 +259,16 @@ export default function App() {
         onSupprimer={supprimerCompte}
         onToutEffacer={toutEffacer}
       />
+
+      {positionFiche && (
+        <FicheAction
+          position={positionFiche}
+          compte={comptes.find((c) => c.id === positionFiche.compteId)}
+          transactions={donnees.transactions}
+          onFermer={fermerFiche}
+          onModifier={modifier}
+        />
+      )}
 
       <footer>
         Vos données restent uniquement sur cet appareil.{' '}

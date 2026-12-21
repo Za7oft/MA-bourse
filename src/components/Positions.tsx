@@ -8,9 +8,10 @@ interface Props {
   comptes: Compte[];
   afficherCompte: boolean;
   onCours: (ticker: string, cours: number | null) => void;
+  onOuvrir: (p: Position) => void;
 }
 
-export function Positions({ positions, comptes, afficherCompte, onCours }: Props) {
+export function Positions({ positions, comptes, afficherCompte, onCours, onOuvrir }: Props) {
   const compte = (id: string) => comptes.find((c) => c.id === id);
   const [voirSoldees, setVoirSoldees] = useState(false);
   const visibles = positions
@@ -35,6 +36,7 @@ export function Positions({ positions, comptes, afficherCompte, onCours }: Props
           Afficher les lignes soldées
         </label>
       </div>
+      <p className="sous astuce">Touchez une action pour voir ses lignes d’achat et de vente.</p>
       <div className="table-scroll">
         <table>
           <thead>
@@ -51,9 +53,15 @@ export function Positions({ positions, comptes, afficherCompte, onCours }: Props
           </thead>
           <tbody>
             {visibles.map((p) => (
-              <tr key={`${p.compteId}|${p.ticker}`} className={p.quantite === 0 ? 'soldee' : ''}>
+              <tr
+                key={`${p.compteId}|${p.ticker}`}
+                className={`cliquable ${p.quantite === 0 ? 'soldee' : ''}`}
+                onClick={() => onOuvrir(p)}
+              >
                 <td>
-                  <strong>{p.ticker}</strong>
+                  <button className="lien-titre" onClick={() => onOuvrir(p)}>
+                    {p.ticker} ›
+                  </button>
                   {compte(p.compteId)?.type === 'PEA' && avisEligibilitePea(p.isin).niveau === 'alerte' && (
                     <span className="alerte-pea-icone" title="Cette valeur n’est en principe pas autorisée dans un PEA"> ⚠️</span>
                   )}
@@ -62,7 +70,7 @@ export function Positions({ positions, comptes, afficherCompte, onCours }: Props
                 </td>
                 <td className="num">{nombre(p.quantite)}</td>
                 <td className="num">{p.quantite > 0 ? euros(p.pru) : '—'}</td>
-                <td className="num">
+                <td className="num" onClick={(e) => e.stopPropagation()}>
                   <ChampCours key={String(p.coursActuel)} valeur={p.coursActuel} onChange={(c) => onCours(p.ticker, c)} />
                 </td>
                 <td className="num">{euros(p.valeur)}</td>

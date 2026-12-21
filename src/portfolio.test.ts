@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { calculerPositions, calculerResume } from './portfolio';
+import { appliquerModifications, calculerPositions, calculerResume, detailPosition } from './portfolio';
+import { reprendreQuantites, type Donnees } from './storage';
 import type { Transaction } from './types';
 
 let n = 0;
@@ -97,5 +98,63 @@ describe('comptes', () => {
     ];
     const r = calculerResume(calculerPositions(txs, {}), txs);
     expect(r).toMatchObject({ versements: 5000, retraits: 1000, fraisCompte: 30, fraisOperations: 2.5, investi: 1002.5 });
+  });
+});
+
+describe('lignes d’une action', () => {
+  it('donne chaque achat et chaque vente, avec la plus-value au PRU (exemple de la feuille de route)', () => {
+    const d = detailPosition(
+      [
+        tx({ date: '2026-01-01', type: 'achat', ticker: 'X', quantite: 10, prix: 100, frais: 0 }),
+        tx({ date: '2026-02-01', type: 'achat', ticker: 'X', quantite: 10, prix: 140, frais: 0 }),
+        tx({ date: '2026-03-01', type: 'vente', ticker: 'X', quantite: 10, prix: 150, frais: 0 }),
+        tx({ date: '2026-04-01', type: 'vente', ticker: 'X', quantite: 0, prix: 160, frais: 0 }),
+        tx({ date: '2026-01-01', type: 'achat', ticker: 'Y', quantite: 5, prix: 1, frais: 0 }),
+      ],
+      'cto',
+      'X',
+    );
+    expect(d.achats.map((a) => a.coutUnitaire)).toEqual([100, 140]);
+    expect(d.ventes).toHaveLength(1);
+    expect(d.ventes[0].pru).toBe(120);
+    expect(d.ventes[0].plusValuePru).toBe(300);
+    expect(d.incompletes).toHaveLength(1);
+  });
+});
+
+describe('appliquerModifications', () => {
+  it('garde les modifications valables et signale les autres', () => {
+    const achat = tx({ date: '2026-01-01', type: 'achat', ticker: 'X', quantite: 0, prix: 10, frais: 0 });
+    const vente = tx({ date: '2026-02-01', type: 'vente', ticker: 'X', quantite: 0, prix: 12, frais: 0 });
+    const r1 = appliquerModifications([achat, vente], [{ ...vente, quantite: 5 }]);
+    expect(r1.erreurs[vente.id]).toMatch(/seulement 0/);
+    expect(r1.transactions[1].quantite).toBe(0);
+    // Achat et vente complétés ensemble : les deux passent.
+    const r2 = appliquerModifications([achat, vente], [{ ...vente, quantite: 5 }, { ...achat, quantite: 5 }]);
+    expect(r2.erreurs).toEqual({});
+    expect(r2.transactions.map((t) => t.quantite)).toEqual([5, 5]);
+  });
+});
+
+describe('reprendreQuantites', () => {
+  it('recopie les quantités déjà saisies dans le fichier restauré', () => {
+    const donnees = (compteId: string, q: number[]): Donnees => ({
+      version: 2,
+      comptes: [{ id: compteId, nom: 'CTO', type: 'CTO' }],
+      cours: {},
+      transactions: [
+        { ...tx({ date: '2026-01-01', type: 'achat', ticker: 'X', quantite: q[0], prix: 10, frais: q[0] }), compteId },
+        { ...tx({ date: '2026-02-01', type: 'achat', ticker: 'X', quantite: q[1], prix: 10, frais: 0 }), compteId },
+        { ...tx({ date: '2026-03-01', type: 'achat', ticker: 'Y', quantite: q[2], prix: 10, frais: 0 }), compteId },
+      ],
+    });
+    const anciennes = donnees('a', [3, 4, 0]);
+    anciennes.transactions[1].date = '2025-06-01'; // date corrigée dans l'application
+    const { donnees: d, reprises } = reprendreQuantites(donnees('b', [0, 0, 0]), anciennes);
+    expect(reprises).toBe(2);
+    expect(d.transactions.map((t) => t.quantite)).toEqual([3, 4, 0]);
+    expect(d.transactions[0].frais).toBe(3);
+    expect(d.transactions[0].compteId).toBe('b');
+    expect(d.transactions[1].date).toBe('2025-06-01');
   });
 });

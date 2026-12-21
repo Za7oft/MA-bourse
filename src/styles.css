@@ -166,3 +166,36 @@ tr.incomplete td { background: color-mix(in srgb, #f0d78a 18%, transparent); }
 .choix-tri { display: flex; align-items: center; gap: 8px; color: var(--doux); font-size: .88rem; }
 .choix-tri select { width: auto; }
 .outils-historique { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* Liste « À compléter » : une ligne par opération, enregistrée en la quittant */
+.lignes-saisie { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
+.ligne-saisie {
+  display: grid; grid-template-columns: 1.6em minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 4px 8px;
+  align-items: end; padding: 8px; border: 1px solid var(--bord); border-radius: 10px; background: var(--carte);
+}
+.ligne-saisie .etat { align-self: center; color: var(--pos); font-weight: 700; font-size: 1.1rem; }
+.ligne-saisie .infos { align-self: center; min-width: 0; overflow-wrap: anywhere; }
+.ligne-saisie label { display: grid; gap: 2px; font-size: .75rem; color: var(--doux); }
+.ligne-saisie input { width: 100%; min-width: 0; color: var(--texte); }
+.ligne-saisie.faite { background: color-mix(in srgb, var(--pos) 8%, var(--carte)); }
+.ligne-saisie.refusee { border-color: var(--neg); }
+.ligne-saisie .erreur { font-size: .85rem; }
+
+/* Positions : une ligne se touche pour ouvrir la fiche de l'action */
+tr.cliquable { cursor: pointer; }
+.lien-titre { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--accent); cursor: pointer; text-align: left; }
+.astuce { margin: -4px 0 8px; }
+button.lien { background: none; border: 0; padding: 4px 0; color: var(--accent); text-decoration: underline; cursor: pointer; justify-self: start; }
+
+/* Fiche d'une action, en plein écran */
+body.fiche-ouverte { overflow: hidden; }
+.fiche { position: fixed; inset: 0; z-index: 20; background: var(--fond); overflow-y: auto; overscroll-behavior: contain; }
+.fiche-entete {
+  position: sticky; top: 0; z-index: 1; display: flex; gap: 12px; align-items: center;
+  padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top)); background: var(--carte); border-bottom: 1px solid var(--bord);
+}
+.fiche-entete h2 { margin: 0; }
+.fiche-corps { max-width: 760px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+.lignes { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.lignes li { border: 1px solid var(--bord); border-radius: 10px; padding: 10px; display: grid; gap: 4px; background: var(--carte); }
+.ligne-haut { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-variant-numeric: tabular-nums; }

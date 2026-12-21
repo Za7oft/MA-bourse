@@ -163,3 +163,35 @@ export function transactionsEnCsv(txs: Transaction[], comptes: Compte[]): string
     );
   return [entete, ...lignes].join('\n');
 }
+
+/**
+ * Restauration « sans perdre son travail » : recopie dans le fichier restauré les quantités, frais et dates
+ * déjà saisis dans l'application, pour les opérations qui se correspondent
+ * (même type de compte, même action, même sens et même prix, dans le même ordre).
+ * La date n'est pas comparée : elle a pu être corrigée dans l'application.
+ * Renvoie les nouvelles données et le nombre d'opérations reprises.
+ */
+export function reprendreQuantites(nouvelles: Donnees, anciennes: Donnees): { donnees: Donnees; reprises: number } {
+  const typeCompte = (d: Donnees, id: string) => d.comptes.find((c) => c.id === id)?.type ?? id;
+  const cle = (d: Donnees, t: Transaction) =>
+    [typeCompte(d, t.compteId), t.ticker, t.type, Math.round(t.prix * 10000)].join('|');
+
+  // Pour chaque clé, la liste des opérations déjà complétées, dans leur ordre.
+  const disponibles = new Map<string, Transaction[]>();
+  for (const t of anciennes.transactions) {
+    if ((t.type !== 'achat' && t.type !== 'vente') || !(t.quantite > 0)) continue;
+    const k = cle(anciennes, t);
+    disponibles.set(k, [...(disponibles.get(k) ?? []), t]);
+  }
+
+  let reprises = 0;
+  const transactions = nouvelles.transactions.map((t) => {
+    if ((t.type !== 'achat' && t.type !== 'vente') || t.quantite > 0) return t;
+    const ancienne = disponibles.get(cle(nouvelles, t))?.shift();
+    if (!ancienne) return t;
+    reprises++;
+    // La date aussi, si elle a été précisée dans l'application.
+    return { ...t, quantite: ancienne.quantite, frais: ancienne.frais, date: ancienne.date, dateApprox: ancienne.dateApprox };
+  });
+  return { donnees: { ...nouvelles, transactions }, reprises };
+}
