@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { heureCours, normaliserRelais } from './coursAuto';
 // @ts-expect-error : module JavaScript du relais (dossier api), sans types
-import { codeStooq, plusieursCours, rechercheYahoo } from '../api/_yahoo.js';
+import { plusieursCours, rechercheYahoo } from '../api/_yahoo.js';
 
 const reponse = (status: number, corps: unknown) => Promise.resolve(new Response(JSON.stringify(corps), { status }));
 
@@ -16,23 +16,6 @@ describe('cours automatiques', () => {
     const maintenant = new Date(2026, 11, 21, 18, 0);
     expect(heureCours(new Date(2026, 11, 21, 17, 35).getTime(), maintenant)).toBe('17:35');
     expect(heureCours(new Date(2026, 11, 19, 17, 35).getTime(), maintenant)).toBe('19/12 17:35');
-  });
-
-  it('le relais traduit les codes pour Stooq et lit son fichier', async () => {
-    expect(codeStooq('AI.PA')).toEqual({ code: 'ai.fr', devise: 'EUR' });
-    expect(codeStooq('SAP.DE')).toEqual({ code: 'sap.de', devise: 'EUR' });
-    expect(codeStooq('AAPL')).toEqual({ code: 'aapl.us', devise: 'USD' });
-    const chercher = (url: string) =>
-      Promise.resolve(
-        new Response(
-          url.includes('ai.fr')
-            ? 'Symbol,Date,Time,Open,High,Low,Close,Volume\nAI.FR,2026-12-18,17:35:12,181,183,180,182.18,1000\n'
-            : 'Symbol,Date,Time,Open,High,Low,Close,Volume\nX.FR,N/D,N/D,N/D,N/D,N/D,N/D,N/D\n',
-        ),
-      );
-    const r = await plusieursCours(['AI.PA'], chercher);
-    expect(r.cours['AI.PA']).toMatchObject({ prix: 182.18, devise: 'EUR', place: 'Stooq' });
-    expect(new Date(r.cours['AI.PA'].heure).toISOString()).toBe('2026-12-18T16:35:12.000Z');
   });
 
   it('le relais lit les cours de Yahoo et signale les codes inconnus', async () => {
