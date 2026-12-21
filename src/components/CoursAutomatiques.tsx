@@ -23,11 +23,15 @@ export function CoursAutomatiques({ relais, onChange }: Props) {
       // Une action très connue (Air Liquide, Paris) sert d'essai.
       const { cours, erreurs } = await recupererCours(a, ['AI.PA']);
       const c = cours['AI.PA'];
+      // Le relais répond : son adresse est bonne, on la garde même si Yahoo refuse pour l'instant.
+      onChange(a);
       if (c) {
-        onChange(a);
         setTest({ ok: true, message: `Le relais fonctionne : ${c.nom || 'Air Liquide'} à ${String(c.prix).replace('.', ',')} €. Adresse enregistrée.` });
       } else {
-        setTest({ ok: false, message: `Le relais répond, mais : ${expliquerErreur(erreurs['AI.PA'] ?? 'pas de cours')}.` });
+        setTest({
+          ok: false,
+          message: `Adresse enregistrée : le relais répond, mais ${expliquerErreur(erreurs['AI.PA'] ?? 'pas de cours')}. L’application réessaiera toute seule à la prochaine ouverture.`,
+        });
       }
     } catch (e) {
       setTest({ ok: false, message: (e as Error).message });
