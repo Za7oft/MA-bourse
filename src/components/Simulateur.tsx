@@ -108,10 +108,11 @@ export function Simulateur({
       frais: s.frais + e.frais,
       impot: s.impot + e.impot,
       net: s.net + e.net,
+      pv: s.pv + e.plusValue,
       divNet: s.divNet + e.dividendesPerdusNet,
       divBrut: s.divBrut + e.dividendesPerdusBrut,
     }),
-    { q: 0, brut: 0, frais: 0, impot: 0, net: 0, divNet: 0, divBrut: 0 },
+    { q: 0, brut: 0, frais: 0, impot: 0, net: 0, pv: 0, divNet: 0, divBrut: 0 },
   );
   const derniere = faites[faites.length - 1];
   const prixMoyen = tot.q > 0 ? tot.brut / tot.q : 0;
@@ -219,16 +220,23 @@ export function Simulateur({
       )}
 
       <h4>2. Mon plan de ventes (gardé)</h4>
-      <p className="sous">Une ligne par vente, dans l’ordre où vous comptez les faire.</p>
+      <p className="sous">
+        Une ligne par vente, dans l’ordre où vous comptez les faire. « Plus-value » = gain sur les actions vendues
+        (vente − frais − ce qu’elles vous avaient coûté). « Encaissé » = tout l’argent qui arrive sur le compte (mise
+        récupérée + plus-value après impôt).
+      </p>
       <div className="table-scroll">
         <table className="table-simu">
           <thead>
             <tr>
               <th>Quantité</th>
               <th>Prix (€)</th>
-              <th className="num">Plus-value</th>
-              <th className="num">Frais + impôt</th>
-              <th className="num">Net pour vous</th>
+              <th className="num">Montant de la vente</th>
+              <th className="num">Frais</th>
+              <th className="num">Plus-value avant impôt</th>
+              <th className="num">Impôt</th>
+              <th className="num">Plus-value après impôt</th>
+              <th className="num">Encaissé (après frais et impôt)</th>
               <th className="num">Il reste</th>
               <th className="num">Mise pas encore récupérée</th>
               <th className="num">Dividendes perdus / an</th>
@@ -255,8 +263,13 @@ export function Simulateur({
                       onChange={(ev) => changerLigne(i, 'prix', ev.target.value)}
                     />
                   </td>
+                  <td className="num">{e ? euros(e.brut) : ''}</td>
+                  <td className="num">{e ? euros(e.frais) : ''}</td>
                   <td className={`num ${e && e.plusValue < 0 ? 'neg' : 'pos'}`}>{e ? euros(e.plusValue) : ''}</td>
-                  <td className="num">{e ? euros(e.frais + e.impot) : ''}</td>
+                  <td className="num">{e ? euros(e.impot) : ''}</td>
+                  <td className={`num ${e && e.plusValue - e.impot < 0 ? 'neg' : 'pos'}`}>
+                    {e ? euros(e.plusValue - e.impot) : ''}
+                  </td>
                   <td className="num">{e ? euros(e.net) : ''}</td>
                   <td className="num">{e ? nombre(e.reste) : ''}</td>
                   <td className="num">
@@ -283,7 +296,9 @@ export function Simulateur({
           <h4>3. Est-ce que ça vaut le coup ?</h4>
           <ul className="bilan-simu">
             <li>
-              Vous vendez {nombre(tot.q)} actions à {euros(prixMoyen)} en moyenne : {euros(tot.net)} vous restent.
+              Vous vendez {nombre(tot.q)} actions à {euros(prixMoyen)} en moyenne, soit {euros(tot.brut)}. Plus-value :{' '}
+              {euros(tot.pv)} avant impôt, <strong>{euros(tot.pv - tot.impot)} après impôt</strong>. Argent encaissé :{' '}
+              {euros(tot.net)} (mise récupérée + plus-value après impôt).
             </li>
             <li>
               Coût immédiat : <strong>{euros(coutImmediat)}</strong> (impôt {euros(tot.impot)} + frais{' '}
