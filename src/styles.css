@@ -80,11 +80,14 @@ tr:last-child td { border-bottom: none; }
 .badge.vente { color: var(--neg); }
 .badge.dividende { color: var(--pos); }
 
-.repartition { display: flex; flex-direction: column; align-items: center; gap: 16px; }
-.legende { list-style: none; padding: 0; margin: 0; width: 100%; display: grid; gap: 6px; }
-.legende li { display: grid; grid-template-columns: 12px 1fr auto auto; gap: 10px; align-items: center; font-size: .9rem; }
+.repartition { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px 32px; }
+.repartition svg { order: 2; flex: none; }
+.legende { list-style: none; padding: 0; margin: 0; width: auto; display: grid; gap: 4px; order: 1; }
+.legende li { display: grid; grid-template-columns: 12px minmax(0, 14em) 4.5em 7.5em; gap: 8px; align-items: center; font-size: .9rem; }
+.legende-autre { font-size: .85rem; color: var(--doux); }
+.legende button.lien { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-align: left; font: inherit; }
 .pastille { width: 12px; height: 12px; border-radius: 3px; }
-.legende-nom { overflow: hidden; text-overflow: ellipsis; }
+.legende-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .formulaire { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; align-items: end; }
 .formulaire label { display: grid; gap: 4px; font-size: .85rem; color: var(--doux); }
@@ -313,3 +316,8 @@ a.bouton {
 .simulateur { max-width: calc(100vw - 32px); box-sizing: border-box; overflow-wrap: anywhere; }
 @media (min-width: 601px) { .simulateur { max-width: 100%; } }
 .entete-simu button { white-space: nowrap; overflow-wrap: normal; }
+@media (max-width: 600px) {
+  .legende { width: 100%; }
+  .legende li { grid-template-columns: 12px minmax(0, 1fr) auto auto; gap: 6px; font-size: .85rem; }
+  .repartition svg { width: 140px; height: 140px; margin: 0 auto; }
+}

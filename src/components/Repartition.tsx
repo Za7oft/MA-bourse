@@ -1,21 +1,34 @@
+import { useState } from 'react';
 import type { Position } from '../types';
 import { euros, pourcent } from '../format';
 
 const COULEURS = ['#2a6fdb', '#e8833a', '#3aa676', '#c4475b', '#8a63d2', '#d4a72c', '#4aa3b8', '#7d7d7d'];
 
 export function Repartition({ positions }: { positions: Position[] }) {
-  const parTicker = new Map<string, number>();
+  const parTicker = new Map<string, { nom: string; valeur: number }>();
   for (const p of positions.filter((p) => p.quantite > 0)) {
-    parTicker.set(p.ticker, (parTicker.get(p.ticker) ?? 0) + (p.valeur ?? p.investi));
+    const prec = parTicker.get(p.ticker);
+    parTicker.set(p.ticker, {
+      nom: prec?.nom || p.nom || p.ticker,
+      valeur: (prec?.valeur ?? 0) + (p.valeur ?? p.investi),
+    });
   }
-  const lignes = [...parTicker].map(([ticker, valeur]) => ({ ticker, valeur })).sort((a, b) => b.valeur - a.valeur);
+  const lignes = [...parTicker]
+    .map(([ticker, v]) => ({ ticker, nom: v.nom, valeur: v.valeur }))
+    .sort((a, b) => b.valeur - a.valeur);
   const total = lignes.reduce((s, l) => s + l.valeur, 0);
   if (total <= 0) return null;
 
-  // Au-delà de 7 lignes, on regroupe le reste dans « Autres ».
-  const affichees = lignes.length > 8
-    ? [...lignes.slice(0, 7), { ticker: 'Autres', valeur: lignes.slice(7).reduce((s, l) => s + l.valeur, 0) }]
+  // Au-delà de 10 lignes, on regroupe le reste dans « Autres » (détail à ouvrir).
+  const autres = lignes.length > 11 ? lignes.slice(10) : [];
+  const affichees = autres.length
+    ? [
+        ...lignes.slice(0, 10),
+        { ticker: 'Autres', nom: `Autres (${autres.length})`, valeur: autres.reduce((s, l) => s + l.valeur, 0) },
+      ]
     : lignes;
+  const [voirAutres, setVoirAutres] = useState(false);
+  const pct = (x: number) => pourcent(x).replace('+', '');
 
   const R = 60;
   const C = 2 * Math.PI * R;
@@ -50,11 +63,30 @@ export function Repartition({ positions }: { positions: Position[] }) {
           {affichees.map((l, i) => (
             <li key={l.ticker}>
               <span className="pastille" style={{ background: COULEURS[i % COULEURS.length] }} />
-              <span className="legende-nom">{l.ticker}</span>
-              <span className="num">{pourcent(l.valeur / total).replace('+', '')}</span>
+              {l.ticker === 'Autres' ? (
+                <button type="button" className="lien legende-nom" onClick={() => setVoirAutres(!voirAutres)}>
+                  {l.nom} {voirAutres ? '▴' : '▾'}
+                </button>
+              ) : (
+                <span className="legende-nom" title={l.ticker}>
+                  {l.nom}
+                </span>
+              )}
+              <span className="num">{pct(l.valeur / total)}</span>
               <span className="num sous">{euros(l.valeur)}</span>
             </li>
           ))}
+          {voirAutres &&
+            autres.map((l) => (
+              <li key={l.ticker} className="legende-autre">
+                <span />
+                <span className="legende-nom" title={l.ticker}>
+                  {l.nom}
+                </span>
+                <span className="num">{pct(l.valeur / total)}</span>
+                <span className="num sous">{euros(l.valeur)}</span>
+              </li>
+            ))}
         </ul>
       </div>
     </section>
