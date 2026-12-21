@@ -36,3 +36,31 @@ describe('frais avec palier', () => {
     expect(calculerFrais(4000, t, o).total).toBe(10);
   });
 });
+
+describe('rendement des ventes', () => {
+  it('au PRU et avec la ligne choisie', async () => {
+    const { rendementVentes } = await import('./performance');
+    const t = [
+      { id: 'a', compteId: 'c', ticker: 'X', type: 'achat', date: '2026-01-01', quantite: 10, prix: 100, frais: 0 },
+      { id: 'b', compteId: 'c', ticker: 'X', type: 'achat', date: '2026-02-01', quantite: 10, prix: 140, frais: 0 },
+      {
+        id: 'v',
+        compteId: 'c',
+        ticker: 'X',
+        type: 'vente',
+        date: '2026-03-01',
+        quantite: 10,
+        prix: 150,
+        frais: 0,
+        affectations: [{ achatId: 'a', quantite: 10 }],
+      },
+    ] as Transaction[];
+    const r = rendementVentes(t, ['c']);
+    expect(r.pvPru).toBe(300);
+    expect(r.coutPru).toBe(1200);
+    expect(r.pctPru).toBe(0.25);
+    expect(r.pvLignes).toBe(500);
+    expect(r.pctLignes).toBe(0.5);
+    expect(rendementVentes(t, ['c'], '2025').ventes).toBe(0);
+  });
+});

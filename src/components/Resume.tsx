@@ -1,5 +1,5 @@
 import type { Compte, Position, Resume as R, Transaction } from '../types';
-import { gainAnnuelPea, latenteApresImpot } from '../performance';
+import { gainAnnuelPea, latenteApresImpot, rendementVentes } from '../performance';
 import {
   calculerCessions,
   calculerDividendes,
@@ -204,6 +204,26 @@ export function Resume({
       ],
     });
   }
+  // Plus-value réalisée rapportée à ce qu'avaient coûté les actions vendues, par type de compte.
+  function texteRendement(): string[] {
+    const groupes: [string, string[]][] = [
+      ['CTO', comptesCto],
+      ['PEA', idsPea],
+    ];
+    return groupes.flatMap(([nom, ids]) => {
+      const rv = ids.length ? rendementVentes(transactions, ids) : null;
+      if (!rv || rv.ventes === 0) return [];
+      const choisies =
+        rv.nonChoisies < rv.ventes
+          ? ` ; avec vos lignes choisies : ${euros(rv.pvLignes)} sur ${euros(rv.coutLignes)}, ${pourcent(rv.pctLignes)}` +
+            (rv.nonChoisies > 0 ? ` (${rv.nonChoisies} vente(s) sans ligne choisie, comptée(s) au PRU)` : '')
+          : '';
+      return [
+        `${nom} : ${euros(rv.pvPru)} gagnés sur ${euros(rv.coutPru)} investis dans les actions vendues, soit ${pourcent(rv.pctPru)} au PRU${choisies}`,
+      ];
+    });
+  }
+  const rendementTexte = texteRendement();
   const perfLatente = r.investi > 0 ? r.plusValueLatente / r.investi : null;
   const tuiles: Tuile[] = [
     { label: 'Valeur du portefeuille', valeur: euros(r.valeur) },
@@ -218,6 +238,8 @@ export function Resume({
       label: 'Plus-value réalisée',
       valeur: euros(r.plusValueRealisee),
       cls: signe(r.plusValueRealisee),
+      lignes: rendementTexte,
+      large: rendementTexte.length > 0,
     },
     { label: 'Dividendes nets', valeur: euros(r.dividendes) },
     {
@@ -247,6 +269,13 @@ export function Resume({
     cto: comptesCto.length ? gainAnnuelCto(transactions, comptesCto, a, tmi) : null,
     pea: idsPea.length ? gainAnnuelPea(transactions, idsPea, a) : null,
   }));
+  const pctVentes = (ids: string[], a: string) => {
+    const rv = rendementVentes(transactions, ids, a);
+    if (rv.ventes === 0) return '—';
+    return rv.nonChoisies < rv.ventes
+      ? `${pourcent(rv.pctPru)} au PRU · ${pourcent(rv.pctLignes)} lignes choisies`
+      : `${pourcent(rv.pctPru)} au PRU`;
+  };
   const voirCto = lignesGains.some((l) => l.cto && !l.cto.vide);
   const voirPea = lignesGains.some((l) => l.pea && !l.pea.vide);
   return (
@@ -276,7 +305,9 @@ export function Resume({
                   {voirCto && <th className="num rouge">CTO brut</th>}
                   {voirCto && <th className="num rouge">CTO net (barème)</th>}
                   {voirCto && <th className="num rouge">CTO net (flat tax)</th>}
+                  {voirCto && <th className="num rouge">CTO ventes (% du prix des actions vendues)</th>}
                   {voirPea && <th className="num violet">PEA</th>}
+                  {voirPea && <th className="num violet">PEA ventes (% du prix des actions vendues)</th>}
                 </tr>
               </thead>
               <tbody>
@@ -286,7 +317,9 @@ export function Resume({
                     {voirCto && <td className="num rouge">{l.cto && !l.cto.vide ? euros(l.cto.brut) : '—'}</td>}
                     {voirCto && <td className="num rouge">{l.cto && !l.cto.vide ? euros(l.cto.netBareme) : '—'}</td>}
                     {voirCto && <td className="num rouge">{l.cto && !l.cto.vide ? euros(l.cto.netFlat) : '—'}</td>}
+                    {voirCto && <td className="num rouge">{pctVentes(comptesCto, l.annee)}</td>}
                     {voirPea && <td className="num violet">{l.pea && !l.pea.vide ? euros(l.pea.brut) : '—'}</td>}
+                    {voirPea && <td className="num violet">{pctVentes(idsPea, l.annee)}</td>}
                   </tr>
                 ))}
               </tbody>

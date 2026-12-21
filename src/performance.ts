@@ -2,6 +2,7 @@ import {
   calculerDividendes,
   calculerPlusValuesFiscales,
   calculerPositions,
+  detailPosition,
   tauxAbattement,
   TAUX_IR_FORFAITAIRE,
   TAUX_PRELEVEMENTS_SOCIAUX,
@@ -82,4 +83,49 @@ export function gainAnnuelPea(transactions: Transaction[], comptesPea: string[],
     .filter((p) => p.quantite > 0)
     .reduce((s, p) => s + p.investi, 0);
   return { plusValue, dividendes, brut: arrondi(plusValue + dividendes), investi, vide: !pv && div.length === 0 };
+}
+
+/**
+ * Rendement des ventes : plus-value réalisée rapportée au prix de revient des actions vendues (frais compris).
+ * Au PRU, et « lignes choisies » (pour les ventes sans choix, le PRU est utilisé).
+ */
+export function rendementVentes(transactions: Transaction[], comptesIds: string[], annee?: string) {
+  let pvPru = 0;
+  let coutPru = 0;
+  let pvLignes = 0;
+  let coutLignes = 0;
+  let ventes = 0;
+  let nonChoisies = 0;
+  const titres = new Set(
+    transactions
+      .filter((t) => comptesIds.includes(t.compteId) && (t.type === 'achat' || t.type === 'vente'))
+      .map((t) => `${t.compteId}|${t.ticker}`),
+  );
+  for (const cle of titres) {
+    const [compteId, ticker] = cle.split('|');
+    for (const v of detailPosition(transactions, compteId, ticker).ventes) {
+      if (annee && !v.t.date.startsWith(annee)) continue;
+      ventes++;
+      pvPru += v.plusValuePru;
+      coutPru += v.net - v.plusValuePru;
+      if (v.plusValueLignes != null && !v.aRevoir) {
+        pvLignes += v.plusValueLignes;
+        coutLignes += v.net - v.plusValueLignes;
+      } else {
+        nonChoisies++;
+        pvLignes += v.plusValuePru;
+        coutLignes += v.net - v.plusValuePru;
+      }
+    }
+  }
+  return {
+    ventes,
+    nonChoisies,
+    pvPru: arrondi(pvPru),
+    coutPru: arrondi(coutPru),
+    pctPru: coutPru > 0 ? pvPru / coutPru : null,
+    pvLignes: arrondi(pvLignes),
+    coutLignes: arrondi(coutLignes),
+    pctLignes: coutLignes > 0 ? pvLignes / coutLignes : null,
+  };
 }
