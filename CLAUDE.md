@@ -70,7 +70,7 @@ Application de suivi d'un portefeuille boursier (PEA, compte-titres), utilisée 
     - Dividendes étrangers : saisir la retenue à la source prélevée par le pays d'origine.
   - Indiquer à l'écran que ce sont des estimations, pas un calcul fiscal officiel.
 
-- [ ] **8. Affichage sur téléphone**
+- [x] **8. Affichage sur téléphone** — validée le 21/12/2026 (sections repliables, une seule page)
   - Pensé d'abord pour le téléphone : écran d'accueil avec le total du portefeuille et le détail par compte, puis une carte par action (cours, valeur en euros, plus-value en € et en %, en vert ou rouge).
   - Toucher une action pour voir ses lignes d'achat, ses lignes de vente et le simulateur.
 
