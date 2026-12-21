@@ -134,7 +134,10 @@ function ReglageGoogle({
           <a className="bouton" href="https://docs.google.com/spreadsheets/create" target="_blank" rel="noreferrer">
             Créer la feuille Google
           </a>{' '}
-          : une feuille vide s’ouvre (dans l’application Google Sheets ou dans Samsung Internet).
+          : une feuille vide s’ouvre. Pas besoin d’installer l’application Google Sheets : Samsung Internet suffit.
+          Si Google propose d’installer l’application, refusez ; si la feuille ne se laisse pas modifier, touchez le
+          menu ≡ de Samsung Internet puis <strong>« Version ordinateur »</strong>. Google peut demander de vous
+          connecter avec votre compte Google (celui du Play Store).
         </li>
         <li>
           Touchez deux fois la case <strong>A1</strong> (en haut à gauche), appuyez longuement et choisissez{' '}
