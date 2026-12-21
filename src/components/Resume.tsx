@@ -1,7 +1,27 @@
-import type { Resume as R } from '../types';
+import type { Compte, Resume as R, Transaction } from '../types';
+import { calculerCessions } from '../portfolio';
 import { euros, pourcent, signe } from '../format';
 
-export function Resume({ r }: { r: R }) {
+export function Resume({ r, transactions, comptes }: { r: R; transactions: Transaction[]; comptes: Compte[] }) {
+  // Montant des cessions (ventes), une tuile par année : brut, puis net et détail par compte.
+  const cessions = calculerCessions(transactions);
+  const nomCompte = (id: string) => {
+    const c = comptes.find((x) => x.id === id);
+    return c ? (c.nom.toUpperCase().includes(c.type) ? c.nom : `${c.type} ${c.nom}`) : id;
+  };
+  const tuilesCessions = [...new Set(cessions.map((c) => c.annee))].map((annee) => {
+    const lignes = cessions.filter((c) => c.annee === annee);
+    const brut = lignes.reduce((s, c) => s + c.brut, 0);
+    const net = lignes.reduce((s, c) => s + c.net, 0);
+    const frais = lignes.reduce((s, c) => s + c.frais, 0);
+    return {
+      label: `Cessions ${annee} (brut)`,
+      valeur: euros(brut),
+      detail:
+        `net ${euros(net)} (frais ${euros(frais)})` +
+        (lignes.length > 1 ? ` · ${lignes.map((c) => `${nomCompte(c.compteId)} : ${euros(c.brut)}`).join(' · ')}` : ''),
+    };
+  });
   const perfLatente = r.investi > 0 ? r.plusValueLatente / r.investi : null;
   const tuiles = [
     { label: 'Valeur du portefeuille', valeur: euros(r.valeur) },
@@ -19,6 +39,7 @@ export function Resume({ r }: { r: R }) {
       valeur: euros(r.fraisOperations + r.fraisCompte),
       detail: r.fraisCompte > 0 ? `dont ${euros(r.fraisCompte)} de frais de compte` : undefined,
     },
+    ...tuilesCessions,
     ...(r.versements > 0 || r.retraits > 0
       ? [
           {
