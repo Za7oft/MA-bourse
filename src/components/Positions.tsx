@@ -263,7 +263,9 @@ function ResumeAction({
             <span className="sous origine-cours">
               {' '}
               {info
-                ? `Yahoo ${info.heure ? heureCours(info.heure) : ''}${/paris|xetra|ger|fra/i.test(info.place) ? ', différé 15 min' : ''}`
+                ? `${info.place === 'Stooq' ? 'Stooq' : 'Yahoo'} ${info.heure ? heureCours(info.heure) : ''}${
+                    info.place !== 'Stooq' && /paris|xetra|ger|fra/i.test(info.place) ? ', différé 15 min' : ''
+                  }`
                 : 'tapé à la main'}
             </span>
           )}
