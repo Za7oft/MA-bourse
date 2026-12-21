@@ -3,6 +3,7 @@ import {
   actionsRachetables,
   dividendeParAction,
   lotsRestants,
+  miseARecuperer,
   planDeVentes,
   prixPourRecuperer,
   prixRachatEquilibre,
@@ -91,7 +92,10 @@ describe('impôt détaillé du simulateur (abattement, pertes)', () => {
     { date: '2020-01-01', quantite: 10 },
   ];
   it('abattement 65 % sur les actions de plus de 8 ans, vendues en premier', () => {
-    const c = { ...base, fiscal: { regime: 'bareme' as const, tmi: 11, lots, moinsValues: 0, dateVente: '2026-12-21' } };
+    const c = {
+      ...base,
+      fiscal: { regime: 'bareme' as const, tmi: 11, lots, moinsValues: 0, dateVente: '2026-12-21' },
+    };
     const v = venteSimulee(c, 10, 200);
     expect(v.plusValue).toBe(1000);
     expect(v.abattement).toBe(650);
@@ -99,7 +103,10 @@ describe('impôt détaillé du simulateur (abattement, pertes)', () => {
     expect(v.impot).toBe(224.5);
   });
   it('moins-values déduites, puis plus d’abattement pour les actions récentes', () => {
-    const c = { ...base, fiscal: { regime: 'flat' as const, tmi: 11, lots, moinsValues: 300, dateVente: '2026-12-21' } };
+    const c = {
+      ...base,
+      fiscal: { regime: 'flat' as const, tmi: 11, lots, moinsValues: 300, dateVente: '2026-12-21' },
+    };
     const [a, b] = planDeVentes(c, [
       { quantite: 1, prix: 200 },
       { quantite: 1, prix: 500 },
@@ -119,5 +126,21 @@ describe('impôt détaillé du simulateur (abattement, pertes)', () => {
       { date: '2010-01-01', quantite: 6 },
       { date: '2020-01-01', quantite: 10 },
     ]);
+  });
+});
+
+describe('mise à récupérer après des ventes', () => {
+  it('ventes après frais, moins l’impôt, plus les dividendes si demandé', () => {
+    const t = [
+      { id: 'a', compteId: 'c', ticker: 'X', type: 'achat', date: '2026-01-01', quantite: 20, prix: 100, frais: 0 },
+      { id: 'v', compteId: 'c', ticker: 'X', type: 'vente', date: '2026-03-01', quantite: 5, prix: 160, frais: 0 },
+      { id: 'd', compteId: 'c', ticker: 'X', type: 'dividende', date: '2026-05-01', quantite: 0, prix: 30, frais: 10 },
+    ] as Transaction[];
+    // Plus-value 300, impôt 30 % = 90 : récupéré 800 − 90 = 710, reste 1 290.
+    const r = miseARecuperer(t, 'c', 'X', 0.3, false);
+    expect(r.paye).toBe(2000);
+    expect(r.impot).toBe(90);
+    expect(r.reste).toBe(1290);
+    expect(miseARecuperer(t, 'c', 'X', 0.3, true).reste).toBe(1270);
   });
 });

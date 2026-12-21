@@ -157,6 +157,7 @@ export function prixRachatEquilibre(c: ContexteSimulation, somme: number, n: num
 /** Plus petit nombre d'actions à vendre au prix p pour récupérer `part` (1 = 100 %) de la mise. null si impossible. */
 export function quantitePourRecuperer(c: ContexteSimulation, prix: number, part: number): number | null {
   const cible = c.investi * part;
+  if (cible <= 0) return 0;
   for (let n = 1; n <= c.quantite; n++) if (venteSimulee(c, n, prix).net >= cible - 0.005) return n;
   return null;
 }
@@ -259,4 +260,58 @@ export function lotsRestants(transactions: Transaction[], compteId: string, tick
     }
   }
   return lots.filter((l) => l.quantite > 0);
+}
+
+/**
+ * Argent déjà récupéré sur une action, depuis le dernier moment où elle était à 0 :
+ * ventes après frais, moins l'impôt estimé sur leur plus-value (au PRU, taux donné), plus les dividendes nets
+ * si demandé. Reste à récupérer = tout ce qui a été payé − ce qui est déjà récupéré.
+ */
+export function miseARecuperer(
+  transactions: Transaction[],
+  compteId: string,
+  ticker: string,
+  tauxImpot: number,
+  avecDividendes: boolean,
+) {
+  const propres = transactions
+    .filter((t) => t.compteId === compteId && t.ticker === ticker)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.type === 'achat' ? -1 : 1));
+  let quantite = 0;
+  let cout = 0;
+  let paye = 0;
+  let ventesNettes = 0;
+  let impot = 0;
+  let dividendes = 0;
+  for (const t of propres) {
+    if (t.type === 'achat' && t.quantite > 0) {
+      if (quantite <= 0) {
+        // Nouvelle période de détention : on repart de zéro.
+        paye = ventesNettes = impot = dividendes = 0;
+        cout = 0;
+      }
+      quantite += t.quantite;
+      cout += t.quantite * t.prix + t.frais;
+      paye += t.quantite * t.prix + t.frais;
+    } else if (t.type === 'vente' && t.quantite > 0 && quantite > 0) {
+      const pru = cout / quantite;
+      const net = t.quantite * t.prix - t.frais;
+      const pv = net - pru * t.quantite;
+      ventesNettes += net;
+      impot += Math.max(0, pv) * tauxImpot;
+      cout -= pru * Math.min(t.quantite, quantite);
+      quantite -= t.quantite;
+    } else if (t.type === 'dividende' && quantite > 0) {
+      dividendes += t.prix - t.frais;
+    }
+  }
+  const recupere = ventesNettes - impot + (avecDividendes ? dividendes : 0);
+  return {
+    paye: arrondi(paye),
+    ventesNettes: arrondi(ventesNettes),
+    impot: arrondi(impot),
+    dividendes: arrondi(dividendes),
+    recupere: arrondi(recupere),
+    reste: arrondi(paye - recupere),
+  };
 }

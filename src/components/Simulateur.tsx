@@ -6,6 +6,7 @@ import {
   actionsRachetables,
   dividendeParAction,
   lotsRestants,
+  miseARecuperer,
   planDeVentes,
   prixPourRecuperer,
   prixRachatEquilibre,
@@ -64,10 +65,15 @@ export function Simulateur({
   const lots = lotsRestants(transactions, p.compteId, p.ticker);
   const lotsInconnus = lots.some((l) => l.inconnue);
   const lotsAvant2018 = lots.filter((l) => !l.inconnue && l.date < '2018-01-01').reduce((s, l) => s + l.quantite, 0);
+  // Ce que vos ventes (après frais et impôt) et, si coché, vos dividendes vous ont déjà rendu.
+  const [avecDividendes, setAvecDividendes] = useState(false);
+  const tauxPasse = cto ? (regime === 'flat' ? tauxFlat : tauxBareme) : 0;
+  const deja = miseARecuperer(transactions, p.compteId, p.ticker, tauxPasse, avecDividendes);
+  const miseRestante = Math.max(0, deja.reste);
   const c: ContexteSimulation = {
     quantite: p.quantite,
     pru: p.pru,
-    investi: p.investi,
+    investi: miseRestante,
     typeCompte: compte?.type ?? 'CTO',
     tarif: tarifPour(parametres, compte, placeDuCode(p.ticker, p.isin)),
     tauxTTF: ttf ? (parametres?.tauxTTF ?? 0.4) : 0,
@@ -158,13 +164,41 @@ export function Simulateur({
       </div>
 
       <p className="sous">
-        Vous avez {nombre(p.quantite)} actions, mise {euros(p.investi)} (PRU {euros(p.pru)}, frais d’achat compris)
+        Vous avez {nombre(p.quantite)} actions (PRU {euros(p.pru)}, frais d’achat compris)
         {cours ? `, cours ${euros(cours)}` : ''}. Dividende par action (d’après{' '}
         {divAnnee.brut > 0 ? annee : Number(annee) - 1}) :{' '}
         {dividende.brut > 0
           ? `${euros(dividende.brut)} brut, ${euros(dividende.net)} net reçu${cours ? `, soit ${pct1(dividende.net / cours)} net par an au cours actuel` : ''}.`
           : 'aucun.'}
       </p>
+      <p>
+        Vous avez payé <strong>{euros(deja.paye)}</strong> pour cette action (frais compris).
+        {deja.ventesNettes > 0 || (avecDividendes && deja.dividendes > 0) ? (
+          <>
+            {' '}
+            Déjà récupéré : ventes {euros(deja.ventesNettes)} après frais
+            {deja.impot > 0 ? ` − impôt estimé ${euros(deja.impot)}` : ''}
+            {avecDividendes && deja.dividendes > 0 ? ` + dividendes nets ${euros(deja.dividendes)}` : ''} ={' '}
+            {euros(deja.recupere)}.
+          </>
+        ) : null}{' '}
+        {deja.reste > 0 ? (
+          <>
+            Reste à récupérer : <strong>{euros(deja.reste)}</strong> (c’est la « mise » utilisée ci-dessous).
+          </>
+        ) : (
+          <strong>
+            Votre mise est déjà entièrement récupérée (+{euros(-deja.reste)}) : les actions restantes ne vous coûtent
+            plus rien.
+          </strong>
+        )}
+      </p>
+      {deja.dividendes > 0 && (
+        <label className="case">
+          <input type="checkbox" checked={avecDividendes} onChange={(e) => setAvecDividendes(e.target.checked)} />{' '}
+          Compter aussi les dividendes reçus ({euros(deja.dividendes)} net, ceux enregistrés dans l’application)
+        </label>
+      )}
       {cto ? (
         <label>
           Impôt sur la plus-value
@@ -220,7 +254,9 @@ export function Simulateur({
                   ? ` ; vous ne toucherez plus ${euros(vObj.dividendesPerdusNet)} de dividendes nets par an, il vous en restera ${euros((p.quantite - nObj) * dividende.net)} net (${euros((p.quantite - nObj) * dividende.brut)} brut)`
                   : ''
               }.`
-            : `Impossible à ce prix, même en vendant toutes vos actions.`}
+            : nObj === 0
+              ? 'Rien à vendre : cette part de votre mise est déjà récupérée.'
+              : `Impossible à ce prix, même en vendant toutes vos actions.`}
         </p>
       )}
       {pObj > 0 && partNum > 0 && (
