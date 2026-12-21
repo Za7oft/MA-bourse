@@ -411,3 +411,22 @@ describe('calculerDividendes', () => {
     ]);
   });
 });
+
+describe('impôts des dividendes', () => {
+  it('brut et net selon l’imposition', async () => {
+    const { brutEtRetenues } = await import('./portfolio');
+    expect(brutEtRetenues(null, 50, 'CTO', 'non_impose')).toEqual({ brut: 50, retenues: 0 });
+    expect(brutEtRetenues(100, null, 'CTO', 'abattement', 15)).toEqual({ brut: 100, retenues: 46.4 });
+  });
+  it('flat tax et barème, crédit d’impôt', async () => {
+    const { impotDividendes } = await import('./portfolio');
+    const i = impotDividendes({ brutAbattement: 1000, brutSansAbattement: 100, retenueEtrangere: 15 }, 11);
+    expect(i.acompte).toBe(140.8);
+    expect(i.prelevementsSociaux).toBe(204.6);
+    expect(i.credit).toBe(155.8);
+    expect(i.abattement).toBe(400);
+    expect(i.flatTax.solde).toBe(-15);
+    expect(i.bareme.impot).toBe(77);
+    expect(i.bareme.solde).toBe(-78.8);
+  });
+});

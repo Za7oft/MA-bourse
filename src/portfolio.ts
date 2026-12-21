@@ -1,4 +1,12 @@
-import { estOperationTitre, type Cours, type Devise, type Position, type Resume, type Transaction } from './types';
+import {
+  estOperationTitre,
+  type Cours,
+  type Devise,
+  type FiscaliteDividende,
+  type Position,
+  type Resume,
+  type Transaction,
+} from './types';
 
 export interface ContexteDevises {
   /** Monnaie de cotation d'une action. */
@@ -331,6 +339,11 @@ export interface DividendesAnnee {
   brut: number;
   retenues: number;
   net: number;
+  /** Répartition du brut selon l'imposition (utile pour un compte-titres). */
+  brutAbattement: number;
+  brutSansAbattement: number;
+  brutNonImpose: number;
+  retenueEtrangere: number;
 }
 
 export function calculerDividendes(transactions: Transaction[]): DividendesAnnee[] {
@@ -339,8 +352,22 @@ export function calculerDividendes(transactions: Transaction[]): DividendesAnnee
     if (t.type !== 'dividende') continue;
     const annee = t.date.slice(0, 4);
     const cle = `${annee}|${t.compteId}`;
-    const d = parCle.get(cle) ?? { annee, compteId: t.compteId, brut: 0, retenues: 0, net: 0 };
+    const d = parCle.get(cle) ?? {
+      annee,
+      compteId: t.compteId,
+      brut: 0,
+      retenues: 0,
+      net: 0,
+      brutAbattement: 0,
+      brutSansAbattement: 0,
+      brutNonImpose: 0,
+      retenueEtrangere: 0,
+    };
     d.brut += t.prix;
+    if (t.fiscalite === 'non_impose') d.brutNonImpose += t.prix;
+    else if (t.fiscalite === 'sans_abattement') d.brutSansAbattement += t.prix;
+    else d.brutAbattement += t.prix;
+    d.retenueEtrangere += t.retenueEtrangere ?? 0;
     d.retenues += t.frais;
     d.net += t.prix - t.frais;
     parCle.set(cle, d);
@@ -522,14 +549,43 @@ export function brutEtRetenues(
   brut: number | null,
   net: number | null,
   typeCompte: 'PEA' | 'CTO',
+  fiscalite: FiscaliteDividende = 'abattement',
+  retenueEtrangere = 0,
 ): { brut: number; retenues: number } | null {
-  const taux = typeCompte === 'CTO' ? (TAUX_IR_FORFAITAIRE + TAUX_PRELEVEMENTS_SOCIAUX) / 100 : 0;
+  const taux =
+    typeCompte === 'CTO' && fiscalite !== 'non_impose' ? (TAUX_IR_FORFAITAIRE + TAUX_PRELEVEMENTS_SOCIAUX) / 100 : 0;
   const ok = (x: number | null): x is number => x != null && Number.isFinite(x) && x >= 0;
+  const etr = ok(retenueEtrangere) ? retenueEtrangere : 0;
   if (ok(brut) && ok(net)) return net > brut ? null : { brut, retenues: arrondiCts(brut - net) };
-  if (ok(brut)) return { brut, retenues: arrondiCts(brut * taux) };
+  if (ok(brut)) return { brut, retenues: arrondiCts(brut * taux + etr) };
   if (ok(net)) {
-    const b = arrondiCts(net / (1 - taux));
+    const b = arrondiCts((net + etr) / (1 - taux));
     return { brut: b, retenues: arrondiCts(b - net) };
   }
   return null;
+}
+
+/** Impôt sur les dividendes d'une année (compte-titres) : ce qui a été prélevé, puis flat tax ou barème. */
+export function impotDividendes(
+  d: { brutAbattement: number; brutSansAbattement: number; retenueEtrangere: number },
+  tmi: number,
+) {
+  const imposable = d.brutAbattement + d.brutSansAbattement;
+  // Prélevé à la source par le courtier : acompte d'impôt et prélèvements sociaux.
+  const acompte = arrondiCts((imposable * TAUX_IR_FORFAITAIRE) / 100);
+  const prelevementsSociaux = arrondiCts((imposable * TAUX_PRELEVEMENTS_SOCIAUX) / 100);
+  // L'acompte et l'impôt retenu à l'étranger sont déduits de l'impôt de l'année suivante (crédit d'impôt).
+  const credit = arrondiCts(acompte + d.retenueEtrangere);
+  const abattement = arrondiCts(d.brutAbattement * 0.4);
+  const irFlat = acompte;
+  const irBareme = arrondiCts(((imposable - abattement) * tmi) / 100);
+  return {
+    imposable,
+    acompte,
+    prelevementsSociaux,
+    credit,
+    abattement,
+    flatTax: { impot: irFlat, solde: arrondiCts(irFlat - credit) },
+    bareme: { impot: irBareme, solde: arrondiCts(irBareme - credit) },
+  };
 }

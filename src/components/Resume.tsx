@@ -3,6 +3,7 @@ import {
   calculerCessions,
   calculerDividendes,
   calculerPlusValuesFiscales,
+  impotDividendes,
   impotPlusValues,
   TAUX_IR_FORFAITAIRE,
   TAUX_PRELEVEMENTS_SOCIAUX,
@@ -92,15 +93,45 @@ export function Resume({
   const dividendes = calculerDividendes(transactions);
   const tuilesDividendes = [...new Set(dividendes.map((d) => d.annee))].map((annee): Tuile => {
     const lignes = dividendes.filter((d) => d.annee === annee);
-    const brut = lignes.reduce((s, d) => s + d.brut, 0);
-    const retenues = lignes.reduce((s, d) => s + d.retenues, 0);
-    return {
-      label: `Dividendes ${annee} (brut)`,
-      valeur: euros(brut),
-      detail:
-        `net ${euros(brut - retenues)} (impôts prélevés ${euros(retenues)})` +
-        (lignes.length > 1 ? ` · ${lignes.map((d) => `${nomCompte(d.compteId)} : ${euros(d.brut)}`).join(' · ')}` : ''),
-    };
+    const somme = (
+      l: typeof lignes,
+      k: 'brut' | 'retenues' | 'net' | 'brutAbattement' | 'brutSansAbattement' | 'brutNonImpose' | 'retenueEtrangere',
+    ) => l.reduce((s, d) => s + d[k], 0);
+    const brut = somme(lignes, 'brut');
+    const retenues = somme(lignes, 'retenues');
+    const texte: string[] = [`Net reçu : ${euros(brut - retenues)} · prélevé : ${euros(retenues)}`];
+    if (lignes.length > 1)
+      texte.push(lignes.map((d) => `${nomCompte(d.compteId)} : ${euros(d.brut)} brut`).join(' · '));
+    // Impôts : comptes-titres seulement (rien n'est imposé dans un PEA tant qu'on n'en retire rien).
+    const cto = lignes.filter((d) => comptesCto.includes(d.compteId));
+    if (cto.length) {
+      const d = {
+        brutAbattement: somme(cto, 'brutAbattement'),
+        brutSansAbattement: somme(cto, 'brutSansAbattement'),
+        retenueEtrangere: somme(cto, 'retenueEtrangere'),
+      };
+      const nonImpose = somme(cto, 'brutNonImpose');
+      const i = impotDividendes(d, tmi);
+      texte.push(
+        `CTO, brut : ${euros(d.brutAbattement)} avec abattement de 40 %` +
+          (d.brutSansAbattement ? ` · ${euros(d.brutSansAbattement)} sans abattement` : '') +
+          (nonImpose ? ` · ${euros(nonImpose)} non imposé` : ''),
+      );
+      if (i.imposable > 0) {
+        texte.push(
+          `Prélevé : ${euros(i.acompte)} d’acompte d’impôt (12,8 %) + ${euros(i.prelevementsSociaux)} de prélèvements sociaux (18,6 %)` +
+            (d.retenueEtrangere ? ` + ${euros(d.retenueEtrangere)} retenus à l’étranger` : ''),
+        );
+        texte.push(`Crédit d’impôt (déduit de l’impôt l’an prochain) : ${euros(i.credit)}`);
+        const solde = (x: number) =>
+          x < 0 ? `vous récupérez ${euros(-x)}` : x > 0 ? `reste à payer ${euros(x)}` : 'rien à ajouter';
+        texte.push(`Flat tax : impôt ${euros(i.flatTax.impot)}, ${solde(i.flatTax.solde)}`);
+        texte.push(
+          `Barème (tranche ${tmi} %) : abattement ${euros(i.abattement)}, impôt ${euros(i.bareme.impot)}, ${solde(i.bareme.solde)}`,
+        );
+      }
+    }
+    return { label: `Dividendes ${annee} (brut)`, valeur: euros(brut), lignes: texte, large: true };
   });
   const perfLatente = r.investi > 0 ? r.plusValueLatente / r.investi : null;
   const tuiles: Tuile[] = [

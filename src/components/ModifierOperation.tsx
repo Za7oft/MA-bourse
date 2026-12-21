@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import type { Compte, Transaction } from '../types';
 import { euros } from '../format';
+import { ChampsDividende } from './ChampsDividende';
+import type { FiscaliteDividende } from '../types';
 
 interface Props {
   transaction: Transaction;
@@ -37,6 +39,8 @@ export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, co
   // Dividende : montant net reçu ; les impôts prélevés = brut − net.
   const dividende = t.type === 'dividende';
   const [net, setNet] = useState(texte(arrondi(t.prix - t.frais)));
+  const [fiscalite, setFiscalite] = useState<FiscaliteDividende>(t.fiscalite ?? 'abattement');
+  const [etranger, setEtranger] = useState(t.retenueEtrangere ? texte(t.retenueEtrangere) : '');
   const [erreur, setErreur] = useState<string | null>(null);
   // Action en dollars : taux de change du jour de l'opération.
   const [taux, setTaux] = useState(t.taux != null ? texte(t.taux) : '');
@@ -76,6 +80,12 @@ export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, co
       prix: p,
       frais: f,
       taux: nouveauTaux,
+      ...(dividende
+        ? {
+            fiscalite: fiscalite === 'abattement' ? undefined : fiscalite,
+            retenueEtrangere: fiscalite !== 'non_impose' && num(etranger) > 0 ? num(etranger) : undefined,
+          }
+        : {}),
     });
     setErreur(msg);
   };
@@ -111,22 +121,37 @@ export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, co
         {titre && (
           <label>
             Quantité
-            <input inputMode="decimal" value={quantite} onChange={(e) => changerQuantite(e.target.value)} autoFocus={compact} />
+            <input
+              inputMode="decimal"
+              value={quantite}
+              onChange={(e) => changerQuantite(e.target.value)}
+              autoFocus={compact}
+            />
           </label>
         )}
         <label>
           {t.type === 'dividende' ? 'Montant brut, avant impôts (€)' : titre ? 'Prix unitaire (€)' : 'Montant (€)'}
           <input inputMode="decimal" value={prix} onChange={(e) => setPrix(e.target.value)} />
         </label>
+        {dividende && (comptes?.find((c) => c.id === compteId)?.type ?? 'CTO') === 'CTO' && (
+          <ChampsDividende
+            fiscalite={fiscalite}
+            onFiscalite={(f) => {
+              setFiscalite(f);
+              // Rien n'est prélevé : le brut est égal au net reçu.
+              if (f === 'non_impose') setPrix(net);
+            }}
+            etranger={etranger}
+            onEtranger={setEtranger}
+          />
+        )}
         {dividende && (
           <label>
             Montant net reçu (€)
             <input inputMode="decimal" value={net} onChange={(e) => setNet(e.target.value)} />
           </label>
         )}
-        {dividende && num(prix) >= num(net) && (
-          <p className="sous">Impôts prélevés : {euros(num(prix) - num(net))}</p>
-        )}
+        {dividende && num(prix) >= num(net) && <p className="sous">Impôts prélevés : {euros(num(prix) - num(net))}</p>}
         {titre && (
           <label>
             Frais (€)
@@ -160,10 +185,20 @@ export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, co
         </p>
       )}
       <div className="boutons">
-        <button type="submit" className="principal">Enregistrer</button>
-        {onAnnuler && <button type="button" onClick={onAnnuler}>Annuler</button>}
+        <button type="submit" className="principal">
+          Enregistrer
+        </button>
+        {onAnnuler && (
+          <button type="button" onClick={onAnnuler}>
+            Annuler
+          </button>
+        )}
       </div>
-      {erreur && <p className="erreur" role="alert">{erreur}</p>}
+      {erreur && (
+        <p className="erreur" role="alert">
+          {erreur}
+        </p>
+      )}
     </form>
   );
 }

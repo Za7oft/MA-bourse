@@ -45,9 +45,24 @@ export interface Transaction {
    * Le prix et les frais restent en euros ; le prix en dollars vaut prix × taux.
    */
   taux?: number;
+  /**
+   * Pour un dividende sur un compte-titres : comment il est imposé.
+   * Absent = cas normal (abattement de 40 % au barème).
+   */
+  fiscalite?: FiscaliteDividende;
+  /** Pour un dividende étranger : impôt retenu par le pays d'origine (€), compris dans les frais. */
+  retenueEtrangere?: number;
   /** Pour une vente : les lignes d'achat choisies, et combien d'actions de chacune sont vendues. */
   affectations?: Affectation[];
 }
+
+/**
+ * Imposition d'un dividende (compte-titres) :
+ * - abattement : cas normal, abattement de 40 % si l'on choisit le barème ;
+ * - sans_abattement : imposé mais sans abattement (ex. sociétés immobilières SIIC) ;
+ * - non_impose : revenu exonéré ou somme non imposée, rien n'est prélevé.
+ */
+export type FiscaliteDividende = 'abattement' | 'sans_abattement' | 'non_impose';
 
 export interface Affectation {
   /** Identifiant de l'achat. */
@@ -62,7 +77,8 @@ export type Tri = 'tableau' | 'action' | 'date';
 
 /** Trie des opérations : ordre du tableau d'origine, par action, ou par date (plus récentes d'abord si demandé). */
 export function trierOperations(liste: Transaction[], tri: Tri, recentesDabord = false): Transaction[] {
-  const parDate = (a: Transaction, b: Transaction) => (recentesDabord ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date));
+  const parDate = (a: Transaction, b: Transaction) =>
+    recentesDabord ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date);
   const copie = [...liste];
   if (tri === 'tableau') {
     // Les opérations ajoutées à la main (sans place dans le tableau) viennent après, par date.

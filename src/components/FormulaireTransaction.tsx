@@ -5,6 +5,8 @@ import { calculerFrais, placeDuCode, PLACES, TAUX_TTF_DEFAUT, tarifPour, type Pa
 import { dollars, euros, prixEuros, texteTaux } from '../format';
 import { chercherActions, type ResultatRecherche } from '../coursAuto';
 import { brutEtRetenues } from '../portfolio';
+import { ChampsDividende } from './ChampsDividende';
+import type { FiscaliteDividende } from '../types';
 
 /** Pour une action en dollars : ce que l'on recopie de l'avis d'opéré. */
 type SaisieDollar = 'euros' | 'montant' | 'taux';
@@ -40,7 +42,15 @@ const TYPES: { id: TransactionType; libelle: string }[] = [
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
 const num = (s: string) => parseFloat(s.replace(',', '.').replace(/\s/g, ''));
 
-export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titresConnus, parametres, deviseDe, relais }: Props) {
+export function FormulaireTransaction({
+  comptes,
+  compteParDefaut,
+  onAjout,
+  titresConnus,
+  parametres,
+  deviseDe,
+  relais,
+}: Props) {
   const [type, setType] = useState<TransactionType>('achat');
   const [compteId, setCompteId] = useState(compteParDefaut);
   const [date, setDate] = useState(aujourdhui);
@@ -52,6 +62,8 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
   const [frais, setFrais] = useState('');
   // Dividende : montant net reçu (le brut va dans « prix »).
   const [montantNet, setMontantNet] = useState('');
+  const [fiscalite, setFiscalite] = useState<FiscaliteDividende>('abattement');
+  const [etranger, setEtranger] = useState('');
   // Tant que les frais n'ont pas été tapés à la main, ils sont calculés d'après le tarif par défaut.
   const [fraisTouches, setFraisTouches] = useState(false);
   const [placeChoisie, setPlace] = useState<Place | null>(null);
@@ -86,11 +98,17 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
   const mode: SaisieDollar = enDollars ? saisieDollar : 'euros';
   const q0 = num(quantite);
   // Montant sur lequel se calculent les frais (en euros).
-  const baseFrais = mode === 'montant' ? num(montantEuros) : mode === 'taux' ? (q0 * num(prixDollar)) / num(tauxSaisi) : q0 * num(prix);
+  const baseFrais =
+    mode === 'montant' ? num(montantEuros) : mode === 'taux' ? (q0 * num(prixDollar)) / num(tauxSaisi) : q0 * num(prix);
   const detailFrais = ordre
     ? calculerFrais(baseFrais, tarifPour(parametres, compte, place), { achat: type === 'achat', ttf, tauxTTF })
     : null;
-  const fraisAffiches = ordre && !fraisTouches ? (detailFrais && detailFrais.total > 0 ? String(detailFrais.total).replace('.', ',') : '') : frais;
+  const fraisAffiches =
+    ordre && !fraisTouches
+      ? detailFrais && detailFrais.total > 0
+        ? String(detailFrais.total).replace('.', ',')
+        : ''
+      : frais;
   const f0 = fraisAffiches.trim() === '' ? 0 : num(fraisAffiches);
   // Prix par action en euros, et taux de change (dollars pour 1 €), selon ce qui a été recopié.
   const prixEuro =
@@ -104,7 +122,13 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
   // Dividende : brut et prélèvements, d'après le brut, le net, ou les deux.
   const dividende =
     type === 'dividende' && compte
-      ? brutEtRetenues(prix.trim() ? num(prix) : null, montantNet.trim() ? num(montantNet) : null, compte.type)
+      ? brutEtRetenues(
+          prix.trim() ? num(prix) : null,
+          montantNet.trim() ? num(montantNet) : null,
+          compte.type,
+          fiscalite,
+          compte.type === 'CTO' && fiscalite !== 'non_impose' && etranger.trim() ? num(etranger) : 0,
+        )
       : null;
 
   const choisirTicker = (v: string) => {
@@ -147,13 +171,18 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
     const p = ordre ? prixEuro : dividende ? dividende.brut : num(prix);
     const f = dividende ? dividende.retenues : !titre || fraisAffiches.trim() === '' ? 0 : num(fraisAffiches);
     if (mode !== 'euros' && !(tauxOperation != null && tauxOperation > 0 && Number.isFinite(tauxOperation)))
-      return setErreur('Vérifiez le prix en dollars et le ' + (mode === 'taux' ? 'taux de change.' : 'montant en euros.'));
+      return setErreur(
+        'Vérifiez le prix en dollars et le ' + (mode === 'taux' ? 'taux de change.' : 'montant en euros.'),
+      );
     if (titre && !t) return setErreur('Indiquez le code de l’action (ex. AI.PA).');
     if ((type === 'achat' || type === 'vente') && !(q > 0)) return setErreur('La quantité doit être positive.');
-    if (!(p >= 0) || !Number.isFinite(p)) return setErreur(type === 'achat' || type === 'vente' ? 'Prix invalide.' : 'Montant invalide.');
+    if (!(p >= 0) || !Number.isFinite(p))
+      return setErreur(type === 'achat' || type === 'vente' ? 'Prix invalide.' : 'Montant invalide.');
     if (!(f >= 0)) return setErreur('Frais invalides.');
-    if (titre && isinIncorrect) return setErreur('Ce code ISIN contient une erreur : vérifiez-le sur votre avis d’opéré (12 caractères).');
-    if (avisPea?.niveau === 'alerte' && !confirm(`${avisPea.message}\n\nL’ajouter quand même à « ${compte.nom} » ?`)) return;
+    if (titre && isinIncorrect)
+      return setErreur('Ce code ISIN contient une erreur : vérifiez-le sur votre avis d’opéré (12 caractères).');
+    if (avisPea?.niveau === 'alerte' && !confirm(`${avisPea.message}\n\nL’ajouter quand même à « ${compte.nom} » ?`))
+      return;
 
     const msg = onAjout({
       id: crypto.randomUUID(),
@@ -161,7 +190,7 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
       date,
       type,
       ticker: titre ? t : '',
-      nom: nom.trim() || (titre ? titresConnus.find((k) => k.ticker === t)?.nom ?? '' : ''),
+      nom: nom.trim() || (titre ? (titresConnus.find((k) => k.ticker === t)?.nom ?? '') : ''),
       isin: titre && isinSaisi ? isinSaisi : undefined,
       quantite: q,
       prix: p,
@@ -169,6 +198,12 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
       ...(ordre ? { place, ...(type === 'achat' ? { ttf } : {}) } : {}),
       // Sans taux (prix tapé en euros), l'application ira chercher celui de la Banque centrale européenne.
       ...(mode !== 'euros' ? { taux: tauxOperation } : {}),
+      ...(dividende && compte.type === 'CTO'
+        ? {
+            ...(fiscalite !== 'abattement' ? { fiscalite } : {}),
+            ...(fiscalite !== 'non_impose' && num(etranger) > 0 ? { retenueEtrangere: num(etranger) } : {}),
+          }
+        : {}),
     });
     setErreur(msg);
     if (!msg) {
@@ -178,6 +213,8 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
       setMontantEuros('');
       setFrais('');
       setMontantNet('');
+      setEtranger('');
+      setFiscalite('abattement');
       setFraisTouches(false);
       setPlace(null);
       setTtf(null);
@@ -209,7 +246,9 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
           Compte
           <select value={compte?.id} onChange={(e) => setCompteId(e.target.value)}>
             {comptes.map((c) => (
-              <option key={c.id} value={c.id}>{c.nom} ({c.type})</option>
+              <option key={c.id} value={c.id}>
+                {c.nom} ({c.type})
+              </option>
             ))}
           </select>
         </label>
@@ -255,10 +294,17 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
           <>
             <label>
               Code de l’action
-              <input list="tickers" value={ticker} onChange={(e) => choisirTicker(e.target.value)} placeholder="ex. AI.PA" />
+              <input
+                list="tickers"
+                value={ticker}
+                onChange={(e) => choisirTicker(e.target.value)}
+                placeholder="ex. AI.PA"
+              />
               <datalist id="tickers">
                 {titresConnus.map((k) => (
-                  <option key={k.ticker} value={k.ticker}>{k.nom}</option>
+                  <option key={k.ticker} value={k.ticker}>
+                    {k.nom}
+                  </option>
                 ))}
               </datalist>
             </label>
@@ -275,7 +321,15 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
           </>
         )}
         <label>
-          {titre ? <>Nom <span className="sous">(facultatif)</span></> : <>Description <span className="sous">(facultatif)</span></>}
+          {titre ? (
+            <>
+              Nom <span className="sous">(facultatif)</span>
+            </>
+          ) : (
+            <>
+              Description <span className="sous">(facultatif)</span>
+            </>
+          )}
           <input
             value={nom}
             onChange={(e) => setNom(e.target.value)}
@@ -329,7 +383,12 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
         {mode === 'taux' && (
           <label>
             Taux de change (combien de $ pour 1 €)
-            <input inputMode="decimal" value={tauxSaisi} onChange={(e) => setTauxSaisi(e.target.value)} placeholder="ex. 1,15" />
+            <input
+              inputMode="decimal"
+              value={tauxSaisi}
+              onChange={(e) => setTauxSaisi(e.target.value)}
+              placeholder="ex. 1,15"
+            />
           </label>
         )}
         {mode !== 'euros' && prixEuro > 0 && Number.isFinite(prixEuro) && tauxOperation && (
@@ -357,6 +416,14 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
         )}
         {type === 'dividende' && (
           <>
+            {compte?.type === 'CTO' && (
+              <ChampsDividende
+                fiscalite={fiscalite}
+                onFiscalite={setFiscalite}
+                etranger={etranger}
+                onEtranger={setEtranger}
+              />
+            )}
             <label>
               Montant net reçu, après impôts (€)
               <input inputMode="decimal" value={montantNet} onChange={(e) => setMontantNet(e.target.value)} />
@@ -369,9 +436,11 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
                   )}` +
                   (prix.trim() && montantNet.trim()
                     ? '.'
-                    : compte?.type === 'CTO'
-                      ? ' (31,4 % prélevés à la source sur un compte-titres : 12,8 % d’impôt + 18,6 % de prélèvements sociaux).'
-                      : ' (rien n’est prélevé dans un PEA).')
+                    : compte?.type === 'CTO' && fiscalite === 'non_impose'
+                      ? ' (rien n’est prélevé).'
+                      : compte?.type === 'CTO'
+                        ? ' (31,4 % prélevés à la source sur un compte-titres : 12,8 % d’impôt + 18,6 % de prélèvements sociaux).'
+                        : ' (rien n’est prélevé dans un PEA).')
                 : ''}
             </p>
           </>
@@ -411,15 +480,23 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
             )}
           </p>
         )}
-        {isinIncorrect && <p className="erreur">Ce code ISIN ne semble pas correct (12 caractères, ex. FR0000120073).</p>}
+        {isinIncorrect && (
+          <p className="erreur">Ce code ISIN ne semble pas correct (12 caractères, ex. FR0000120073).</p>
+        )}
         {avisPea && avisPea.niveau !== 'ok' && (
           <p className={avisPea.niveau === 'alerte' ? 'alerte-pea' : 'note'}>
             {avisPea.niveau === 'alerte' ? '⚠️ ' : ''}
             {avisPea.message}
           </p>
         )}
-        <button type="submit" className="principal">Ajouter</button>
-        {erreur && <p className="erreur" role="alert">{erreur}</p>}
+        <button type="submit" className="principal">
+          Ajouter
+        </button>
+        {erreur && (
+          <p className="erreur" role="alert">
+            {erreur}
+          </p>
+        )}
       </form>
     </section>
   );
