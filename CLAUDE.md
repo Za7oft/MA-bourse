@@ -34,17 +34,17 @@ Application de suivi d'un portefeuille boursier (PEA, compte-titres), utilisée 
     Exemple : achat de 10 à 100 €, puis 10 à 140 € (PRU = 120 €). Vente de 10 à 150 € : +500 € par rapport à la 1re ligne, +100 € par rapport à la 2e, +300 € par rapport au PRU.
   - Indiquer que le calcul fiscal officiel (compte-titres) se fait au PRU.
 
-- [ ] **3. Frais**
+- [x] **3. Frais** — validée le 21/12/2026
   - Saisir les frais réels de chaque opération (ceux de l'avis d'opéré).
   - Proposer des frais par défaut selon la place de cotation (Euronext Paris, Nasdaq, NYSE…), réglables dans les paramètres : part fixe, pourcentage, minimum, frais de change, taxe sur les transactions financières pour les actions françaises concernées.
   - Tous les calculs (PRU, plus-values, simulations, performance) tiennent compte des frais.
 
-- [ ] **4. Devises**
+- [x] **4. Devises** — validée le 21/12/2026 (dollar)
   - Une action peut être en dollars ou dans une autre devise : saisir le prix dans sa devise et le taux de change du jour de l'achat (ou le montant réellement débité en euros).
   - Afficher partout le prix et la valeur dans la devise ET en euros, au taux du jour.
   - Séparer, si possible, la part du gain due à l'action et la part due à la variation de la devise.
 
-- [ ] **5. Cours automatiques**
+- [x] **5. Cours automatiques** — validée le 21/12/2026 (Google Sheets)
   - Récupérer automatiquement le cours de chaque action et les taux de change, sans saisie à la main.
   - Chercher une action par son nom ou son code ISIN.
   - Proposer un service gratuit et fiable, dire s'il faut créer un compte ou une clé, et guider pas à pas.
@@ -76,7 +76,7 @@ Application de suivi d'un portefeuille boursier (PEA, compte-titres), utilisée 
 
 ## Questions en suspens
 
-- Cours automatiques : Yahoo et Stooq refusent les demandes venant de Vercel. Le 22/12/2026, l'utilisatrice m'a demandé de choisir « quelque chose qui marche » : Google Sheets. Feuille créée sur son ordinateur le 21/12/2026 : 26 cours lus sur le téléphone. Reste à valider l'étape 5.
+- Cours automatiques : Yahoo et Stooq refusent les demandes venant de Vercel. Le 22/12/2026, l'utilisatrice m'a demandé de choisir « quelque chose qui marche » : Google Sheets. Feuille créée sur son ordinateur le 21/12/2026 : 26 cours lus sur le téléphone (VACBS, un bon de souscription, inconnu de Google : cours à la main).
 
 - Mise en page : l'utilisatrice n'est pas convaincue par la disposition actuelle (boutons, champs) ; à revoir, peut-être avant les autres étapes.
 - Import des données existantes : elle a déjà ses données ailleurs et ne veut pas tout ressaisir. Format à connaître (tableur, fichier du site de ZA, PDF ?). Import fait sur le téléphone, sans que les données passent par Claude.
