@@ -4,6 +4,7 @@ import { avisEligibilitePea, isinValide, normaliserIsin } from '../comptes';
 import { calculerFrais, placeDuCode, PLACES, TAUX_TTF_DEFAUT, tarifPour, type Parametres, type Place } from '../frais';
 import { dollars, euros, prixEuros, texteTaux } from '../format';
 import { chercherActions, type ResultatRecherche } from '../coursAuto';
+import { brutEtRetenues } from '../portfolio';
 
 /** Pour une action en dollars : ce que l'on recopie de l'avis d'opéré. */
 type SaisieDollar = 'euros' | 'montant' | 'taux';
@@ -49,6 +50,8 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
   const [quantite, setQuantite] = useState('');
   const [prix, setPrix] = useState('');
   const [frais, setFrais] = useState('');
+  // Dividende : montant net reçu (le brut va dans « prix »).
+  const [montantNet, setMontantNet] = useState('');
   // Tant que les frais n'ont pas été tapés à la main, ils sont calculés d'après le tarif par défaut.
   const [fraisTouches, setFraisTouches] = useState(false);
   const [placeChoisie, setPlace] = useState<Place | null>(null);
@@ -98,6 +101,12 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
         : (num(montantEuros) + (type === 'achat' ? -f0 : f0)) / q0;
   const tauxOperation = mode === 'taux' ? num(tauxSaisi) : mode === 'montant' ? num(prixDollar) / prixEuro : undefined;
 
+  // Dividende : brut et prélèvements, d'après le brut, le net, ou les deux.
+  const dividende =
+    type === 'dividende' && compte
+      ? brutEtRetenues(prix.trim() ? num(prix) : null, montantNet.trim() ? num(montantNet) : null, compte.type)
+      : null;
+
   const choisirTicker = (v: string) => {
     setTicker(v);
     const k = titresConnus.find((x) => x.ticker === v.trim().toUpperCase());
@@ -133,8 +142,10 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
     if (!compte) return setErreur('Créez d’abord un compte.');
     const t = ticker.trim().toUpperCase();
     const q = type === 'achat' || type === 'vente' ? num(quantite) : 0;
-    const p = ordre ? prixEuro : num(prix);
-    const f = !titre || fraisAffiches.trim() === '' ? 0 : num(fraisAffiches);
+    if (type === 'dividende' && !dividende)
+      return setErreur('Tapez le montant brut ou le montant net (le net ne peut pas dépasser le brut).');
+    const p = ordre ? prixEuro : dividende ? dividende.brut : num(prix);
+    const f = dividende ? dividende.retenues : !titre || fraisAffiches.trim() === '' ? 0 : num(fraisAffiches);
     if (mode !== 'euros' && !(tauxOperation != null && tauxOperation > 0 && Number.isFinite(tauxOperation)))
       return setErreur('Vérifiez le prix en dollars et le ' + (mode === 'taux' ? 'taux de change.' : 'montant en euros.'));
     if (titre && !t) return setErreur('Indiquez le code de l’action (ex. AI.PA).');
@@ -166,6 +177,7 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
       setPrixDollar('');
       setMontantEuros('');
       setFrais('');
+      setMontantNet('');
       setFraisTouches(false);
       setPlace(null);
       setTtf(null);
@@ -295,7 +307,11 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
         )}
         {mode === 'euros' ? (
           <label>
-            {type === 'achat' || type === 'vente' ? 'Prix unitaire (€)' : type === 'dividende' ? 'Montant brut reçu (€)' : 'Montant (€)'}
+            {type === 'achat' || type === 'vente'
+              ? 'Prix unitaire (€)'
+              : type === 'dividende'
+                ? 'Montant brut, avant impôts (€)'
+                : 'Montant (€)'}
             <input inputMode="decimal" value={prix} onChange={(e) => setPrix(e.target.value)} />
           </label>
         ) : (
@@ -339,12 +355,33 @@ export function FormulaireTransaction({ comptes, compteParDefaut, onAjout, titre
             Soumis à la taxe sur les transactions financières ({String(tauxTTF).replace('.', ',')} %)
           </label>
         )}
-        {titre && (
+        {type === 'dividende' && (
+          <>
+            <label>
+              Montant net reçu, après impôts (€)
+              <input inputMode="decimal" value={montantNet} onChange={(e) => setMontantNet(e.target.value)} />
+            </label>
+            <p className="note">
+              Remplissez le brut, le net, ou les deux.{' '}
+              {dividende
+                ? `Brut ${euros(dividende.brut)}, impôts et prélèvements ${euros(dividende.retenues)}, net ${euros(
+                    dividende.brut - dividende.retenues,
+                  )}` +
+                  (prix.trim() && montantNet.trim()
+                    ? '.'
+                    : compte?.type === 'CTO'
+                      ? ' (31,4 % prélevés à la source sur un compte-titres : 12,8 % d’impôt + 18,6 % de prélèvements sociaux).'
+                      : ' (rien n’est prélevé dans un PEA).')
+                : ''}
+            </p>
+          </>
+        )}
+        {titre && type !== 'dividende' && (
           <label>
-            {type === 'dividende' ? 'Retenues / impôts (€)' : 'Frais (€)'}
+            Frais (€)
             <input
               inputMode="decimal"
-              value={type === 'dividende' ? frais : fraisAffiches}
+              value={fraisAffiches}
               onChange={(e) => {
                 setFrais(e.target.value);
                 setFraisTouches(true);

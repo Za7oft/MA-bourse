@@ -472,3 +472,24 @@ export function impotPlusValues(pv: PlusValuesAnnee, tmi: number) {
   const bareme = arrondiCts((pv.bareme.imposable * tmi) / 100 + ps);
   return { flatTax, bareme, abattement: arrondiCts(pv.plusValue - pv.plusValueAbattue) };
 }
+
+/**
+ * Dividende : à partir du brut, du net, ou des deux, renvoie le brut et les prélèvements.
+ * Sur un compte-titres, les dividendes français sont prélevés à la source de 31,4 %
+ * (12,8 % d'acompte d'impôt + 18,6 % de prélèvements sociaux) ; rien sur un PEA.
+ */
+export function brutEtRetenues(
+  brut: number | null,
+  net: number | null,
+  typeCompte: 'PEA' | 'CTO',
+): { brut: number; retenues: number } | null {
+  const taux = typeCompte === 'CTO' ? (TAUX_IR_FORFAITAIRE + TAUX_PRELEVEMENTS_SOCIAUX) / 100 : 0;
+  const ok = (x: number | null): x is number => x != null && Number.isFinite(x) && x >= 0;
+  if (ok(brut) && ok(net)) return net > brut ? null : { brut, retenues: arrondiCts(brut - net) };
+  if (ok(brut)) return { brut, retenues: arrondiCts(brut * taux) };
+  if (ok(net)) {
+    const b = arrondiCts(net / (1 - taux));
+    return { brut: b, retenues: arrondiCts(b - net) };
+  }
+  return null;
+}

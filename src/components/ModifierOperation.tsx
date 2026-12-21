@@ -110,12 +110,12 @@ export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, co
           </label>
         )}
         <label>
-          {titre ? 'Prix unitaire (€)' : 'Montant (€)'}
+          {t.type === 'dividende' ? 'Montant brut, avant impôts (€)' : titre ? 'Prix unitaire (€)' : 'Montant (€)'}
           <input inputMode="decimal" value={prix} onChange={(e) => setPrix(e.target.value)} />
         </label>
         {titre && (
           <label>
-            Frais (€)
+            {t.type === 'dividende' ? 'Impôts prélevés (€)' : 'Frais (€)'}
             <input
               inputMode="decimal"
               value={frais}

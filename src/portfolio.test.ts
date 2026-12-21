@@ -342,3 +342,15 @@ describe('impôt sur les plus-values', () => {
     expect(impotPlusValues(pv, 30)).toEqual({ flatTax: 314, bareme: 291, abattement: 650 });
   });
 });
+
+describe('dividende brut ou net', () => {
+  it('calcule le brut et les prélèvements', async () => {
+    const { brutEtRetenues } = await import('./portfolio');
+    expect(brutEtRetenues(null, 68.6, 'CTO')).toEqual({ brut: 100, retenues: 31.4 });
+    expect(brutEtRetenues(100, null, 'CTO')).toEqual({ brut: 100, retenues: 31.4 });
+    expect(brutEtRetenues(100, 80, 'CTO')).toEqual({ brut: 100, retenues: 20 });
+    expect(brutEtRetenues(null, 50, 'PEA')).toEqual({ brut: 50, retenues: 0 });
+    expect(brutEtRetenues(50, 60, 'PEA')).toBeNull();
+    expect(brutEtRetenues(null, null, 'PEA')).toBeNull();
+  });
+});
