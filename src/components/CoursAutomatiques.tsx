@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { expliquerErreur, normaliserRelais, recupererCours } from '../coursAuto';
-import { adresseLecture, coursDeLaFeuille, formuleGoogle } from '../coursGoogle';
+import { adresseLecture, coursDeLaFeuille, formuleGoogle, separateurGoogle } from '../coursGoogle';
 
 interface Props {
   relais?: string;
@@ -15,7 +15,7 @@ interface Props {
 /** Réglage des cours automatiques : par Google Sheets (conseillé), ou par le relais Yahoo. */
 export function CoursAutomatiques({ relais, feuilleGoogle, codes, onChange, onFeuille, onMajCours }: Props) {
   const [ouvert, setOuvert] = useState(!feuilleGoogle);
-  const { formule, refuses } = formuleGoogle(codes);
+  const { formule, refuses } = formuleGoogle(codes, separateurGoogle());
 
   return (
     <section>
@@ -87,7 +87,7 @@ function ReglageGoogle({
     setEnTest(true);
     setTest(null);
     try {
-      const { cours, presents } = await coursDeLaFeuille(l);
+      const { cours, presents, noms } = await coursDeLaFeuille(l);
       onFeuille(l);
       const manquants = codes.map((c) => c.toUpperCase()).filter((c) => !presents.includes(c) && !refuses.includes(c));
       const exemple = Object.entries(cours)[0];
@@ -95,7 +95,10 @@ function ReglageGoogle({
         ok: true,
         message:
           `Ça marche : ${Object.keys(cours).length} cours lus${exemple ? ` (par exemple ${exemple[0]} à ${String(exemple[1]).replace('.', ',')})` : ''}. Lien enregistré.` +
-          (manquants.length ? ` Il manque ${manquants.join(', ')} : recopiez la formule dans la case A1.` : ''),
+          (manquants.length ? ` Il manque ${manquants.join(', ')} : recopiez la formule dans la case A1.` : '') +
+          (Object.keys(noms).length === 0
+            ? ' Pour avoir aussi les noms des valeurs, recopiez la nouvelle formule dans la case A1.'
+            : ` ${Object.keys(noms).length} noms de valeurs lus.`),
       });
       onMajCours();
     } catch (e) {

@@ -24,7 +24,7 @@ interface Props {
   onMajCours: () => void;
 }
 
-type TriPositions = 'tableau' | 'nom' | 'valeur';
+type TriPositions = 'tableau' | 'nom' | 'code' | 'valeur';
 
 /** Une ligne affichée sous une action : un achat, une vente, ou une opération à compléter. */
 type Ligne =
@@ -72,8 +72,10 @@ export function Positions({
       tri === 'tableau'
         ? a.premierOrdre - b.premierOrdre || a.p.ticker.localeCompare(b.p.ticker)
         : tri === 'nom'
-          ? a.p.ticker.localeCompare(b.p.ticker)
-          : (b.p.valeur ?? b.p.investi) - (a.p.valeur ?? a.p.investi),
+          ? (a.p.nom || a.p.ticker).localeCompare(b.p.nom || b.p.ticker, 'fr', { sensitivity: 'base' })
+          : tri === 'code'
+            ? a.p.ticker.localeCompare(b.p.ticker)
+            : (b.p.valeur ?? b.p.investi) - (a.p.valeur ?? a.p.investi),
     );
 
   if (positions.length === 0) {
@@ -93,8 +95,9 @@ export function Positions({
           Trier
           <select value={tri} onChange={(e) => setTri(e.target.value as TriPositions)}>
             {avecTableau && <option value="tableau">comme mon tableau</option>}
-            <option value="nom">par nom</option>
-            <option value="valeur">par valeur</option>
+            <option value="nom">par nom de la valeur (A → Z)</option>
+            <option value="code">par code (A → Z)</option>
+            <option value="valeur">par montant (le plus gros d’abord)</option>
           </select>
         </label>
         <label className="case">

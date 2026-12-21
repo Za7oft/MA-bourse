@@ -35,20 +35,33 @@ export function codeGoogle(code: string): string | null {
   return place ? `${place}:${c.slice(0, point)}` : null;
 }
 
+/** Séparateur des arguments d'une formule : « ; » si Google Sheets est en français (virgule décimale), sinon « , ». */
+const CLE_SEPARATEUR = 'ma-bourse:separateur-google';
+export function separateurGoogle(): ';' | ',' {
+  try {
+    return localStorage.getItem(CLE_SEPARATEUR) === ',' ? ',' : ';';
+  } catch {
+    return ';';
+  }
+}
+
 /**
- * Formule à coller dans la case A1. Elle n'utilise ni virgule ni point-virgule,
- * pour fonctionner quelle que soit la langue de Google Sheets.
- * Résultat dans la case : « AI.PA=182,18 AAPL=337,76 … » (vide si Google n'a pas le cours).
+ * Formule à coller dans la case A1. Résultat dans la case :
+ * « v2~AI.PA=182,18=L'Air Liquide~AAPL=337,76=Apple Inc. » (vide si Google n'a pas le cours ou le nom).
+ * « sep » sépare les arguments : « ; » pour une feuille en français, « , » sinon.
  */
-export function formuleGoogle(codes: string[]): { formule: string; refuses: string[] } {
+export function formuleGoogle(codes: string[], sep: ';' | ',' = ';'): { formule: string; refuses: string[] } {
   const refuses: string[] = [];
   const morceaux: string[] = [];
   for (const code of [...new Set(codes.map((c) => c.trim().toUpperCase()))].sort()) {
     const g = codeGoogle(code);
     if (!g) refuses.push(code);
-    else morceaux.push(`"${morceaux.length ? ' ' : ''}${code}="&IFERROR(GOOGLEFINANCE("${g}"))`);
+    else
+      morceaux.push(
+        `"~${code}="&IFERROR(GOOGLEFINANCE("${g}"))&"="&IFERROR(GOOGLEFINANCE("${g}"${sep}"name"))`,
+      );
   }
-  return { formule: morceaux.length ? `=${morceaux.join('&')}` : '', refuses };
+  return { formule: morceaux.length ? `="v2"&${morceaux.join('&')}` : '', refuses };
 }
 
 /** Lien de la feuille (tel que copié dans Google Sheets) → adresse de lecture de la case A1. */
@@ -61,21 +74,39 @@ export function adresseLecture(lien: string): string | null {
   return null;
 }
 
-/** Lit le contenu de la case A1 : « AI.PA=182,18 AAPL=337,76 INCONNU= ». */
-export function lireCase(csv: string): { cours: Record<string, number>; presents: string[] } {
+/** Lit le contenu de la case A1 (formule avec noms « v2~… », ou ancienne formule « AI.PA=182,18 AAPL=… »). */
+export function lireCase(csv: string): {
+  cours: Record<string, number>;
+  noms: Record<string, string>;
+  presents: string[];
+  virgule: boolean;
+} {
   let texte = csv.trim().split(/\r?\n/)[0] ?? '';
   if (texte.startsWith('"')) texte = texte.slice(1, texte.endsWith('"') ? -1 : undefined).replace(/""/g, '"');
   const cours: Record<string, number> = {};
+  const noms: Record<string, string> = {};
   const presents: string[] = [];
-  for (const m of texte.matchAll(/([A-Z0-9][A-Z0-9.\-]*)=(\S*)/g)) {
-    presents.push(m[1]);
-    const prix = parseFloat(m[2].replace(/\s/g, '').replace(',', '.'));
-    if (Number.isFinite(prix) && prix > 0) cours[m[1]] = prix;
+  let virgule = false;
+  const lirePrix = (code: string, brut: string) => {
+    presents.push(code);
+    if (brut.includes(',')) virgule = true;
+    const prix = parseFloat(brut.replace(/\s/g, '').replace(',', '.'));
+    if (Number.isFinite(prix) && prix > 0) cours[code] = prix;
+  };
+  if (texte.startsWith('v2~')) {
+    for (const morceau of texte.slice(3).split('~')) {
+      const m = morceau.match(/^([A-Z0-9][A-Z0-9.\-]*)=([^=]*)=?(.*)$/);
+      if (!m) continue;
+      lirePrix(m[1], m[2]);
+      if (m[3].trim()) noms[m[1]] = m[3].trim();
+    }
+  } else {
+    for (const m of texte.matchAll(/([A-Z0-9][A-Z0-9.\-]*)=(\S*)/g)) lirePrix(m[1], m[2]);
   }
-  return { cours, presents };
+  return { cours, noms, presents, virgule };
 }
 
-export async function coursDeLaFeuille(lien: string): Promise<{ cours: Record<string, number>; presents: string[] }> {
+export async function coursDeLaFeuille(lien: string): Promise<ReturnType<typeof lireCase>> {
   const url = adresseLecture(lien);
   if (!url) throw new Error('Ce lien n’est pas celui d’une feuille Google Sheets.');
   let r: Response;
@@ -89,6 +120,14 @@ export async function coursDeLaFeuille(lien: string): Promise<{ cours: Record<st
   if (/<html/i.test(texte.slice(0, 500)))
     throw new Error('Google demande de se connecter : partagez la feuille « Tous les utilisateurs disposant du lien ».');
   const res = lireCase(texte);
+  // La feuille écrit les nombres avec une virgule : elle est en français, ses formules prennent « ; ».
+  if (Object.keys(res.cours).length > 0) {
+    try {
+      localStorage.setItem(CLE_SEPARATEUR, res.virgule ? ';' : ',');
+    } catch {
+      /* rien */
+    }
+  }
   if (res.presents.length === 0) throw new Error('La case A1 de la feuille ne contient pas la formule (ou elle est encore en calcul).');
   return res;
 }

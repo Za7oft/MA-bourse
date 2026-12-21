@@ -50,7 +50,10 @@ export default function App() {
   const { positions, erreur } = useMemo(() => {
     try {
       return {
-        positions: calculerPositions(donnees.transactions, donnees.cours, { deviseDe, tauxActuel: tauxActuel?.taux ?? null }),
+        // Nom de la valeur : celui tapé dans l'opération, sinon celui donné par Google.
+        positions: calculerPositions(donnees.transactions, donnees.cours, { deviseDe, tauxActuel: tauxActuel?.taux ?? null }).map(
+          (p) => (p.nom ? p : { ...p, nom: donnees.noms?.[p.ticker.toUpperCase()] ?? '' }),
+        ),
         erreur: null,
       };
     } catch (e) {
@@ -188,6 +191,7 @@ export default function App() {
       if (feuilleGoogle) {
         try {
           const g = await coursDeLaFeuille(feuilleGoogle);
+          if (Object.keys(g.noms).length > 0) setDonnees((prec) => ({ ...prec, noms: { ...prec.noms, ...g.noms } }));
           const maintenant = Date.now();
           for (const code of codesSuivis) {
             const prix = g.cours[code.toUpperCase()];

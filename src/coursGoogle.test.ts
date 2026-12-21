@@ -11,16 +11,29 @@ describe('cours par Google Sheets', () => {
   });
 
   it('fabrique une formule sans virgule ni point-virgule', () => {
-    const { formule, refuses } = formuleGoogle(['AI.PA', 'AAPL', 'AI.PA', 'FR0000120073']);
-    expect(formule).toBe('="AAPL="&IFERROR(GOOGLEFINANCE("AAPL"))&" AI.PA="&IFERROR(GOOGLEFINANCE("EPA:AI"))');
-    expect(formule).not.toMatch(/[,;]/);
+    const { formule, refuses } = formuleGoogle(['AI.PA', 'AAPL', 'AI.PA', 'FR0000120073'], ';');
+    expect(formule).toBe(
+      '="v2"&"~AAPL="&IFERROR(GOOGLEFINANCE("AAPL"))&"="&IFERROR(GOOGLEFINANCE("AAPL";"name"))&"~AI.PA="&IFERROR(GOOGLEFINANCE("EPA:AI"))&"="&IFERROR(GOOGLEFINANCE("EPA:AI";"name"))',
+    );
+    expect(formuleGoogle(['AAPL'], ',').formule).toContain('GOOGLEFINANCE("AAPL","name")');
     expect(refuses).toEqual(['FR0000120073']);
   });
 
-  it('lit la case, en français comme en anglais', () => {
+  it('lit l’ancienne formule, en français comme en anglais', () => {
     expect(lireCase('"AAPL=337,76 AI.PA=182.18 X.PA= Y.PA=0,0012"\n')).toEqual({
       cours: { AAPL: 337.76, 'AI.PA': 182.18, 'Y.PA': 0.0012 },
+      noms: {},
       presents: ['AAPL', 'AI.PA', 'X.PA', 'Y.PA'],
+      virgule: true,
+    });
+  });
+
+  it('lit la formule avec les noms', () => {
+    expect(lireCase('"v2~AAPL=337,76=Apple Inc~AI.PA=182,18=L\'Air Liquide S.A.~X.PA==~Y.PA=1,5="\n')).toEqual({
+      cours: { AAPL: 337.76, 'AI.PA': 182.18, 'Y.PA': 1.5 },
+      noms: { AAPL: 'Apple Inc', 'AI.PA': "L'Air Liquide S.A." },
+      presents: ['AAPL', 'AI.PA', 'X.PA', 'Y.PA'],
+      virgule: true,
     });
   });
 

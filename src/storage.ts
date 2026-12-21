@@ -13,6 +13,8 @@ export interface Donnees {
   devises?: Record<string, Devise>;
   /** D'où vient chaque cours : heure du cours et place, s'il a été récupéré automatiquement. */
   infosCours?: Record<string, InfoCours>;
+  /** Nom de chaque valeur, donné par Google (code → nom). */
+  noms?: Record<string, string>;
 }
 
 export interface InfoCours {
@@ -118,6 +120,7 @@ export function valider(x: unknown): Donnees {
     parametres?: unknown;
     devises?: unknown;
     infosCours?: unknown;
+    noms?: unknown;
   };
   if (!d || !Array.isArray(d.transactions) || typeof d.cours !== 'object' || d.cours === null) {
     throw new Error('Ce fichier n’est pas une sauvegarde de Ma Bourse.');
@@ -136,6 +139,7 @@ export function valider(x: unknown): Donnees {
     ...(d.parametres && typeof d.parametres === 'object' ? { parametres: d.parametres as Parametres } : {}),
     ...(d.devises && typeof d.devises === 'object' ? { devises: d.devises as Record<string, Devise> } : {}),
     ...(d.infosCours && typeof d.infosCours === 'object' ? { infosCours: d.infosCours as Record<string, InfoCours> } : {}),
+    ...(d.noms && typeof d.noms === 'object' ? { noms: d.noms as Record<string, string> } : {}),
   };
 }
 
