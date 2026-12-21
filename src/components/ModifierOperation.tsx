@@ -34,6 +34,9 @@ export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, co
   const [prix, setPrix] = useState(texte(t.prix));
   const [frais, setFrais] = useState(texte(t.frais) || '0');
   const [fraisTouches, setFraisTouches] = useState(t.frais > 0);
+  // Dividende : montant net reçu ; les impôts prélevés = brut − net.
+  const dividende = t.type === 'dividende';
+  const [net, setNet] = useState(texte(arrondi(t.prix - t.frais)));
   const [erreur, setErreur] = useState<string | null>(null);
   // Action en dollars : taux de change du jour de l'opération.
   const [taux, setTaux] = useState(t.taux != null ? texte(t.taux) : '');
@@ -50,7 +53,9 @@ export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, co
     e.preventDefault();
     const q = titre ? num(quantite) : 0;
     const p = num(prix);
-    const f = frais.trim() === '' ? 0 : num(frais);
+    const f = dividende ? arrondi(p - num(net)) : frais.trim() === '' ? 0 : num(frais);
+    if (dividende && !(num(net) >= 0)) return setErreur('Montant net invalide.');
+    if (dividende && f < 0) return setErreur('Le net ne peut pas dépasser le brut.');
     if (titre && !(q > 0)) return setErreur('Indiquez la quantité.');
     if (!(p >= 0)) return setErreur('Prix invalide.');
     if (!(f >= 0)) return setErreur('Frais invalides.');
@@ -113,9 +118,18 @@ export function ModifierOperation({ transaction: t, onEnregistrer, onAnnuler, co
           {t.type === 'dividende' ? 'Montant brut, avant impôts (€)' : titre ? 'Prix unitaire (€)' : 'Montant (€)'}
           <input inputMode="decimal" value={prix} onChange={(e) => setPrix(e.target.value)} />
         </label>
+        {dividende && (
+          <label>
+            Montant net reçu (€)
+            <input inputMode="decimal" value={net} onChange={(e) => setNet(e.target.value)} />
+          </label>
+        )}
+        {dividende && num(prix) >= num(net) && (
+          <p className="sous">Impôts prélevés : {euros(num(prix) - num(net))}</p>
+        )}
         {titre && (
           <label>
-            {t.type === 'dividende' ? 'Impôts prélevés (€)' : 'Frais (€)'}
+            Frais (€)
             <input
               inputMode="decimal"
               value={frais}
