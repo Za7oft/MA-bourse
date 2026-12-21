@@ -130,8 +130,11 @@ function ReglageGoogle({
           )}
         </li>
         <li>
-          Ouvrez l’application <strong>Google Sheets</strong> (ou <strong>sheets.google.com</strong> dans Samsung
-          Internet) et créez une feuille vide avec le bouton <strong>+</strong>. Donnez-lui un nom, par exemple « Cours ».
+          Touchez{' '}
+          <a className="bouton" href="https://docs.google.com/spreadsheets/create" target="_blank" rel="noreferrer">
+            Créer la feuille Google
+          </a>{' '}
+          : une feuille vide s’ouvre (dans l’application Google Sheets ou dans Samsung Internet).
         </li>
         <li>
           Touchez deux fois la case <strong>A1</strong> (en haut à gauche), appuyez longuement et choisissez{' '}
