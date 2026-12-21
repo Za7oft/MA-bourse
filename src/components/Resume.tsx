@@ -1,5 +1,11 @@
 import type { Compte, Resume as R, Transaction } from '../types';
-import { calculerCessions, calculerPlusValuesFiscales } from '../portfolio';
+import {
+  calculerCessions,
+  calculerPlusValuesFiscales,
+  impotPlusValues,
+  TAUX_IR_FORFAITAIRE,
+  TAUX_PRELEVEMENTS_SOCIAUX,
+} from '../portfolio';
 import { euros, pourcent, signe } from '../format';
 
 interface Tuile {
@@ -8,9 +14,24 @@ interface Tuile {
   detail?: string;
   cls?: string;
   lignes?: string[];
+  /** Tuile sur toute la largeur (texte long). */
+  large?: boolean;
 }
 
-export function Resume({ r, transactions, comptes }: { r: R; transactions: Transaction[]; comptes: Compte[] }) {
+export function Resume({
+  r,
+  transactions,
+  comptes,
+  tmi,
+  onTmi,
+}: {
+  r: R;
+  transactions: Transaction[];
+  comptes: Compte[];
+  /** Tranche d'imposition, en %. */
+  tmi: number;
+  onTmi: (tmi: number) => void;
+}) {
   // Montant des cessions (ventes), une tuile par année : brut, puis net et détail par compte.
   const cessions = calculerCessions(transactions);
   const nomCompte = (id: string) => {
@@ -33,17 +54,25 @@ export function Resume({ r, transactions, comptes }: { r: R; transactions: Trans
     };
     const pv = plusValues.find((x) => x.annee === annee);
     if (!pv) return [tuileCession];
-    const pareil = Math.abs(pv.plusValueAbattue - pv.plusValue) < 0.005;
-    const lignesPv = pareil
-      ? [`Imposable : ${euros(pv.pfu.imposable)}`]
-      : [
-          `Flat tax : ${euros(pv.pfu.imposable)} imposable`,
-          `Barème : ${euros(pv.bareme.imposable)} imposable (après abattement : ${euros(pv.plusValueAbattue)})`,
-        ];
-    if (pv.pfu.reportUtilise > 0) lignesPv.push(`Pertes passées déduites : ${euros(pv.pfu.reportUtilise)}`);
+    const impots = impotPlusValues(pv, tmi);
+    const resteApres = (impot: number) => euros(Math.max(pv.plusValue, 0) - impot);
+    const lignesPv = [`Plus-values : ${euros(pv.gains)} · Moins-values : ${euros(pv.pertes)}`];
+    if (pv.pfu.reportUtilise > 0) lignesPv.push(`Pertes des années passées déduites : ${euros(pv.pfu.reportUtilise)}`);
+    if (pv.pfu.imposable <= 0 && pv.bareme.imposable <= 0) lignesPv.push('Pas d’impôt cette année.');
+    else {
+      const tauxFlat = String(TAUX_IR_FORFAITAIRE + TAUX_PRELEVEMENTS_SOCIAUX).replace('.', ',');
+      lignesPv.push(
+        `Flat tax (${tauxFlat} %) : impôt ${euros(impots.flatTax)}, il reste ${resteApres(impots.flatTax)}`,
+      );
+      lignesPv.push(
+        `Barème (tranche ${tmi} %) : ` +
+          (impots.abattement > 0 ? `abattement ${euros(impots.abattement)}, ` : 'pas d’abattement, ') +
+          `impôt ${euros(impots.bareme)}, il reste ${resteApres(impots.bareme)}`,
+      );
+    }
     if (pv.pfu.reportRestant > 0 || pv.bareme.reportRestant > 0)
       lignesPv.push(
-        `Pertes à reporter : ${euros(pv.pfu.reportRestant)}` +
+        `Moins-values à reporter sur les années suivantes : ${euros(pv.pfu.reportRestant)}` +
           (pv.bareme.reportRestant === pv.pfu.reportRestant ? '' : ` (barème : ${euros(pv.bareme.reportRestant)})`),
       );
     if (pv.incertain) lignesPv.push('Abattement à vérifier : dates d’achat approximatives.');
@@ -54,6 +83,7 @@ export function Resume({ r, transactions, comptes }: { r: R; transactions: Trans
         valeur: euros(pv.plusValue),
         cls: signe(pv.plusValue),
         lignes: lignesPv,
+        large: true,
       },
     ];
   });
@@ -93,7 +123,7 @@ export function Resume({ r, transactions, comptes }: { r: R; transactions: Trans
     <section>
       <div className="tuiles">
         {tuiles.map((t) => (
-          <div className="tuile" key={t.label}>
+          <div className={`tuile ${t.large ? 'large' : ''}`} key={t.label}>
             <div className="tuile-label">{t.label}</div>
             <div className={`tuile-valeur ${t.cls ?? ''}`}>{t.valeur}</div>
             {t.detail && <div className={`tuile-detail ${t.cls ?? ''}`}>{t.detail}</div>}
@@ -110,8 +140,22 @@ export function Resume({ r, transactions, comptes }: { r: R; transactions: Trans
           +/- values : estimation, pas un calcul fiscal officiel (comptes-titres seulement ; le PEA n’est pas imposé
           tant que l’argent y reste). L’abattement (50 % de 2 à 8 ans, 65 % au-delà) ne concerne que les actions
           achetées avant 2018 et seulement si vous choisissez le barème. Les pertes se déduisent des gains des 10 années
-          suivantes.
+          suivantes. Impôt : flat tax = 12,8 % d’impôt + 18,6 % de prélèvements sociaux ; barème = votre tranche sur la
+          plus-value après abattement + 18,6 % de prélèvements sociaux sur la plus-value sans abattement. « Il reste » =
+          plus-value de l’année moins l’impôt.
         </p>
+      )}
+      {plusValues.length > 0 && (
+        <label className="choix-tmi">
+          Votre tranche d’imposition (pour le barème)
+          <select value={tmi} onChange={(e) => onTmi(Number(e.target.value))}>
+            {[0, 11, 30, 41, 45].map((t) => (
+              <option key={t} value={t}>
+                {t} %
+              </option>
+            ))}
+          </select>
+        </label>
       )}
       {r.coursManquants.length > 0 && (
         <p className="avertissement">

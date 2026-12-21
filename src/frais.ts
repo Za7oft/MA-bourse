@@ -31,6 +31,8 @@ export interface Parametres {
   relais?: string;
   /** Lien de la feuille Google Sheets qui donne les cours (fonction GOOGLEFINANCE). */
   feuilleGoogle?: string;
+  /** Tranche d'imposition (taux marginal, en %) pour l'estimation au barème. 30 par défaut. */
+  tmi?: number;
 }
 
 export const TAUX_TTF_DEFAUT = 0.4;

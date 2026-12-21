@@ -335,6 +335,9 @@ export interface PlusValuesAnnee {
   annee: string;
   /** Somme des +/- values au PRU des ventes de l'année. */
   plusValue: number;
+  /** Ventes gagnantes (somme des plus-values) et ventes perdantes (somme des moins-values, négative). */
+  gains: number;
+  pertes: number;
   /** Même chose, après abattements (barème). */
   plusValueAbattue: number;
   /** Flat tax : pertes des années passées déduites cette année, montant imposable, pertes restant à reporter. */
@@ -354,7 +357,7 @@ const arrondiCts = (x: number) => Math.round(x * 100) / 100;
  * - pertes d'une année déduites des gains des 10 années suivantes, les plus anciennes d'abord.
  */
 export function calculerPlusValuesFiscales(transactions: Transaction[], comptesCto: string[]): PlusValuesAnnee[] {
-  const parAnnee = new Map<string, { pv: number; abattue: number; incertain: boolean }>();
+  const parAnnee = new Map<string, { pv: number; gains: number; pertes: number; abattue: number; incertain: boolean }>();
   const titres = new Set(
     transactions.filter((t) => comptesCto.includes(t.compteId) && estOperationTitre(t)).map((t) => `${t.compteId}|${t.ticker}`),
   );
@@ -365,7 +368,7 @@ export function calculerPlusValuesFiscales(transactions: Transaction[], comptesC
     const lots = d.achats.map((a) => ({ t: a.t, reste: a.t.quantite }));
     for (const v of d.ventes) {
       const annee = v.t.date.slice(0, 4);
-      const e = parAnnee.get(annee) ?? { pv: 0, abattue: 0, incertain: false };
+      const e = parAnnee.get(annee) ?? { pv: 0, gains: 0, pertes: 0, abattue: 0, incertain: false };
       let aVendre = v.t.quantite;
       let abattue = 0;
       for (const lot of lots) {
@@ -384,6 +387,8 @@ export function calculerPlusValuesFiscales(transactions: Transaction[], comptesC
       // Actions vendues sans achat connu : pas d'abattement.
       if (aVendre > EPS) abattue += (v.plusValuePru * aVendre) / v.t.quantite;
       e.pv += v.plusValuePru;
+      if (v.plusValuePru >= 0) e.gains += v.plusValuePru;
+      else e.pertes += v.plusValuePru;
       e.abattue += abattue;
       parAnnee.set(annee, e);
     }
@@ -418,6 +423,8 @@ export function calculerPlusValuesFiscales(transactions: Transaction[], comptesC
       return {
         annee,
         plusValue: arrondiCts(e.pv),
+        gains: arrondiCts(e.gains),
+        pertes: arrondiCts(e.pertes),
         plusValueAbattue: arrondiCts(e.abattue),
         pfu: imputer(reports.pfu, Number(annee), e.pv),
         bareme: imputer(reports.bareme, Number(annee), e.abattue),
@@ -452,4 +459,16 @@ export function prixPourPru(
   if (a == null || b == null || Math.abs(b - a) < 1e-9) return null;
   const prix = ((pruCible - a) * 100) / (b - a);
   return prix >= 0 ? Math.round(prix * 10000) / 10000 : null;
+}
+
+/** Taux en % : impôt de la flat tax et prélèvements sociaux (sur les plus-values, 2026). */
+export const TAUX_IR_FORFAITAIRE = 12.8;
+export const TAUX_PRELEVEMENTS_SOCIAUX = 18.6;
+
+/** Impôt estimé d'une année : flat tax, ou barème (impôt sur la plus-value après abattement + prélèvements sociaux sans abattement). */
+export function impotPlusValues(pv: PlusValuesAnnee, tmi: number) {
+  const ps = (pv.pfu.imposable * TAUX_PRELEVEMENTS_SOCIAUX) / 100;
+  const flatTax = arrondiCts((pv.pfu.imposable * TAUX_IR_FORFAITAIRE) / 100 + ps);
+  const bareme = arrondiCts((pv.bareme.imposable * tmi) / 100 + ps);
+  return { flatTax, bareme, abattement: arrondiCts(pv.plusValue - pv.plusValueAbattue) };
 }

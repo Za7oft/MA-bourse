@@ -291,6 +291,8 @@ describe('+/- values imposables (CTO)', () => {
       {
         annee: '2025',
         plusValue: 300,
+        gains: 300,
+        pertes: 0,
         plusValueAbattue: 105,
         pfu: { reportUtilise: 200, imposable: 100, reportRestant: 0 },
         bareme: { reportUtilise: 105, imposable: 0, reportRestant: 95 },
@@ -299,6 +301,8 @@ describe('+/- values imposables (CTO)', () => {
       {
         annee: '2024',
         plusValue: -200,
+        gains: 0,
+        pertes: -200,
         plusValueAbattue: -200,
         pfu: { reportUtilise: 0, imposable: 0, reportRestant: 200 },
         bareme: { reportUtilise: 0, imposable: 0, reportRestant: 200 },
@@ -318,5 +322,23 @@ describe('prix retrouvé à partir du PRU du courtier', () => {
     const p = calculerPositions(txs.map((t) => (t.id === 'vieux' ? { ...t, prix } : t)), {})[0];
     expect(p.pru).toBeCloseTo(20, 6);
     expect(prix).toBeCloseTo((20 * 340 - 240 * 16 - 10) / 100, 3);
+  });
+});
+
+describe('impôt sur les plus-values', () => {
+  it('flat tax et barème (prélèvements sociaux sans abattement)', async () => {
+    const { impotPlusValues } = await import('./portfolio');
+    const pv = {
+      annee: '2025',
+      plusValue: 1000,
+      gains: 1000,
+      pertes: 0,
+      plusValueAbattue: 350,
+      pfu: { reportUtilise: 0, imposable: 1000, reportRestant: 0 },
+      bareme: { reportUtilise: 0, imposable: 350, reportRestant: 0 },
+      incertain: false,
+    };
+    // Flat tax : 1000 × 31,4 %. Barème à 30 % : 350 × 30 % + 1000 × 18,6 %.
+    expect(impotPlusValues(pv, 30)).toEqual({ flatTax: 314, bareme: 291, abattement: 650 });
   });
 });

@@ -380,7 +380,15 @@ export default function App() {
               }).total
             }
           />
-          <Resume r={resume} transactions={transactionsVues} comptes={comptes} />
+          <Resume
+            r={resume}
+            transactions={transactionsVues}
+            comptes={comptes}
+            tmi={donnees.parametres?.tmi ?? 30}
+            onTmi={(tmi) =>
+              setDonnees((prec) => ({ ...prec, parametres: { ...(prec.parametres ?? parametresVides()), tmi } }))
+            }
+          />
           <Positions
             positions={positionsVues}
             transactions={transactionsVues}

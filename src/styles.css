@@ -293,3 +293,5 @@ a.bouton {
 .retrouver-prix { font-size: 0.8rem; margin-top: 4px; }
 .retrouver-prix-panneau { margin-top: 8px; padding: 10px; border: 1px solid #e5e7eb; border-radius: 8px; display: grid; gap: 8px; white-space: normal; }
 .retrouver-prix-panneau select, .retrouver-prix-panneau input { display: block; width: 100%; max-width: 100%; box-sizing: border-box; }
+.choix-tmi { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 0.9rem; margin-top: 6px; }
+.tuile.large { grid-column: 1 / -1; }
