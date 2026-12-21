@@ -118,6 +118,23 @@ function ReglageGoogle({
           <button className="principal" onClick={copier} disabled={!formule}>
             Copier la formule
           </button>
+          {typeof navigator.share === 'function' && formule && (
+            <>
+              {' '}
+              <button
+                onClick={() =>
+                  navigator
+                    .share({
+                      title: 'Formule Ma Bourse pour Google Sheets',
+                      text: `Ouvrir sheets.new sur l'ordinateur, cliquer sur la case A1, coller ce qui suit et appuyer sur Entrée :\n\n${formule}`,
+                    })
+                    .catch(() => undefined)
+                }
+              >
+                Envoyer la formule (pour l’ordinateur)
+              </button>
+            </>
+          )}
           {copie && <span className="note"> {copie}</span>}
           {!formule && <span className="erreur"> Ajoutez d’abord une action dans le portefeuille.</span>}
           {formule && (
