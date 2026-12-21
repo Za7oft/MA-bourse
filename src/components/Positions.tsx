@@ -4,7 +4,7 @@ import type { TauxDate } from '../taux';
 import type { InfoCours } from '../storage';
 import { expliquerErreur, heureCours } from '../coursAuto';
 import { avisEligibilitePea } from '../comptes';
-import { detailPosition, type DetailPosition, type LigneAchat, type LigneVente } from '../portfolio';
+import { detailPosition, prixPourPru, type DetailPosition, type LigneAchat, type LigneVente } from '../portfolio';
 import { dollars, euros, nombre, pourcent, prixEuros, signe, texteTaux } from '../format';
 import { ChoixLignes, dateLigne } from './ChoixLignes';
 
@@ -169,6 +169,9 @@ export function Positions({
                           onSupprimerValeur(p.compteId, p.ticker);
                       }}
                     />
+                    {p.quantite > 0 && d.achats.length > 0 && (
+                      <RetrouverPrix p={p} d={d} transactions={transactions} onModifier={onModifier} />
+                    )}
                   </td>
                 </tr>
                 {lignes.map((l) => (
@@ -478,5 +481,85 @@ function ChampCours({ valeur, onChange }: { valeur: number | null; onChange: (c:
       onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
       aria-label="Cours actuel"
     />
+  );
+}
+
+/**
+ * Retrouver le prix d'une ancienne ligne d'achat oubliée, à partir du PRU affiché par le courtier
+ * pour les actions encore détenues.
+ */
+function RetrouverPrix({
+  p,
+  d,
+  transactions,
+  onModifier,
+}: {
+  p: Position;
+  d: DetailPosition;
+  transactions: Transaction[];
+  onModifier: (t: Transaction) => string | null;
+}) {
+  const [ouvert, setOuvert] = useState(false);
+  const [achatId, setAchatId] = useState(d.achats[0]?.t.id ?? '');
+  const [pruTexte, setPruTexte] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  if (!ouvert)
+    return (
+      <button className="lien retrouver-prix" onClick={() => setOuvert(true)}>
+        Retrouver le prix d’anciennes actions (avec le PRU du courtier)
+      </button>
+    );
+  const pru = parseFloat(pruTexte.replace(/\s/g, '').replace(',', '.'));
+  const achat = d.achats.find((a) => a.t.id === achatId)?.t;
+  const prix = achat && pru > 0 ? prixPourPru(transactions, p.compteId, p.ticker, achatId, pru) : null;
+  return (
+    <div className="retrouver-prix-panneau">
+      <p className="sous">
+        Votre courtier affiche le PRU (prix de revient unitaire) des {nombre(p.quantite)} actions que vous détenez.
+        L’application en déduit le prix de la ligne d’achat dont vous avez perdu le prix. Les autres lignes doivent être
+        justes.
+      </p>
+      <label>
+        Ligne d’achat au prix inconnu
+        <select value={achatId} onChange={(e) => setAchatId(e.target.value)}>
+          {d.achats.map((a) => (
+            <option key={a.t.id} value={a.t.id}>
+              {dateLigne(a.t)} · {nombre(a.t.quantite)} × {prixEuros(a.t.prix)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        PRU affiché par le courtier (€)
+        <input inputMode="decimal" value={pruTexte} onChange={(e) => setPruTexte(e.target.value)} placeholder="ex. 20,50" />
+      </label>
+      {pru > 0 && (
+        <p className={prix == null ? 'erreur' : 'note'}>
+          {prix == null
+            ? 'Impossible : avec ce PRU, le prix de cette ligne serait négatif. Vérifiez le PRU et les autres lignes.'
+            : `Prix de cette ligne : ${prixEuros(prix)} par action (frais de la ligne compris dans le PRU).`}
+        </p>
+      )}
+      {message && <p className="erreur">{message}</p>}
+      <div className="boutons">
+        <button
+          className="principal"
+          disabled={prix == null || !achat}
+          onClick={() => {
+            if (prix == null || !achat) return;
+            const err = onModifier({ ...achat, prix });
+            if (err) setMessage(err);
+            else {
+              setOuvert(false);
+              setPruTexte('');
+              setMessage(null);
+            }
+          }}
+        >
+          Appliquer ce prix
+        </button>
+        <button onClick={() => setOuvert(false)}>Annuler</button>
+      </div>
+    </div>
   );
 }

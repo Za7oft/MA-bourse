@@ -307,3 +307,16 @@ describe('+/- values imposables (CTO)', () => {
     ]);
   });
 });
+
+describe('prix retrouvé à partir du PRU du courtier', () => {
+  it('donne le prix de la ligne ancienne', async () => {
+    const { prixPourPru, calculerPositions } = await import('./portfolio');
+    const op = (id: string, type: 'achat' | 'vente', date: string, quantite: number, prix: number, frais = 0) =>
+      ({ id, compteId: 'cto', date, type, ticker: 'X.PA', nom: '', quantite, prix, frais }) as Transaction;
+    const txs = [op('vieux', 'achat', '2016-01-01', 100, 0), op('r', 'achat', '2025-01-01', 240, 16, 10), op('v', 'vente', '2025-06-01', 40, 30, 2)];
+    const prix = prixPourPru(txs, 'cto', 'X.PA', 'vieux', 20)!;
+    const p = calculerPositions(txs.map((t) => (t.id === 'vieux' ? { ...t, prix } : t)), {})[0];
+    expect(p.pru).toBeCloseTo(20, 6);
+    expect(prix).toBeCloseTo((20 * 340 - 240 * 16 - 10) / 100, 3);
+  });
+});

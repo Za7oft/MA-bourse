@@ -426,3 +426,30 @@ export function calculerPlusValuesFiscales(transactions: Transaction[], comptesC
     })
     .reverse();
 }
+
+/**
+ * Prix d'une ligne d'achat pour que le PRU de l'action soit celui affiché par le courtier.
+ * Le PRU dépend de ce prix de façon linéaire : on le calcule pour deux prix et on en déduit le bon.
+ * null si impossible (plus d'actions détenues, ou ligne sans effet sur le PRU).
+ */
+export function prixPourPru(
+  transactions: Transaction[],
+  compteId: string,
+  ticker: string,
+  achatId: string,
+  pruCible: number,
+): number | null {
+  const lignes = transactions.filter((t) => t.compteId === compteId && t.ticker === ticker);
+  const pruAvec = (prix: number) => {
+    const p = calculerPositions(
+      lignes.map((t) => (t.id === achatId ? { ...t, prix } : t)),
+      {},
+    ).find((x) => x.compteId === compteId && x.ticker === ticker);
+    return p && p.quantite > EPS ? p.pru : null;
+  };
+  const a = pruAvec(0);
+  const b = pruAvec(100);
+  if (a == null || b == null || Math.abs(b - a) < 1e-9) return null;
+  const prix = ((pruCible - a) * 100) / (b - a);
+  return prix >= 0 ? Math.round(prix * 10000) / 10000 : null;
+}

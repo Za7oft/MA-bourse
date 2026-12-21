@@ -290,3 +290,6 @@ a.bouton {
 }
 .supprimer-valeur { margin-left: 0.6rem; font-size: 0.8rem; color: #b91c1c; }
 
+.retrouver-prix { font-size: 0.8rem; margin-top: 4px; }
+.retrouver-prix-panneau { margin-top: 8px; padding: 10px; border: 1px solid #e5e7eb; border-radius: 8px; display: grid; gap: 8px; white-space: normal; }
+.retrouver-prix-panneau select, .retrouver-prix-panneau input { display: block; width: 100%; max-width: 100%; box-sizing: border-box; }
