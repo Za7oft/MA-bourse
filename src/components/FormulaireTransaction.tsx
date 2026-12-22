@@ -28,6 +28,12 @@ interface Props {
   deviseDe: (ticker: string) => Devise;
   /** Adresse du relais des cours, pour chercher une action par son nom ou son ISIN. */
   relais?: string;
+  /** Enregistrer un achat ou une vente comme ordre en cours (pas encore exécuté). */
+  onOrdre?: (t: Transaction) => void;
+  /** Ordre exécuté à enregistrer : le formulaire se remplit avec (cle change à chaque demande). */
+  aRemplir?: { ordre: Transaction; cle: number } | null;
+  /** L'opération tirée d'un ordre est enregistrée : quantité réellement exécutée. */
+  onExecute?: (ordreId: string, quantite: number) => void;
 }
 
 const TYPES: { id: TransactionType; libelle: string }[] = [
@@ -50,6 +56,9 @@ export function FormulaireTransaction({
   parametres,
   deviseDe,
   relais,
+  onOrdre,
+  aRemplir,
+  onExecute,
 }: Props) {
   const [type, setType] = useState<TransactionType>('achat');
   const [compteId, setCompteId] = useState(compteParDefaut);
@@ -76,6 +85,28 @@ export function FormulaireTransaction({
   const [prixDollar, setPrixDollar] = useState('');
   const [montantEuros, setMontantEuros] = useState('');
   const [tauxSaisi, setTauxSaisi] = useState('');
+
+  // Ordre exécuté : le formulaire reprend l'ordre, à la date du jour (à corriger avec l'avis d'opéré).
+  const [ordreSuivi, setOrdreSuivi] = useState<Transaction | null>(null);
+  useEffect(() => {
+    if (!aRemplir) return;
+    const o = aRemplir.ordre;
+    setOrdreSuivi(o);
+    setType(o.type);
+    setCompteId(o.compteId);
+    setDate(aujourdhui());
+    setTicker(o.ticker);
+    setNom(o.nom ?? '');
+    setIsin(o.isin ?? '');
+    setQuantite(String(o.quantite).replace('.', ','));
+    setPrix(String(Math.round(o.prix * 10000) / 10000).replace('.', ','));
+    setSaisieDollar('euros');
+    setFrais('');
+    setFraisTouches(false);
+    setPlace(o.place ?? null);
+    setTtf(o.ttf ?? null);
+    setErreur(null);
+  }, [aRemplir]);
 
   // Quand on choisit un compte en haut de l'écran, le formulaire le suit.
   useEffect(() => {
@@ -161,8 +192,8 @@ export function FormulaireTransaction({
     setRecherche('');
   };
 
-  const soumettre = (e: FormEvent) => {
-    e.preventDefault();
+  const soumettre = (e: FormEvent | null, commeOrdre = false) => {
+    e?.preventDefault();
     if (!compte) return setErreur('Créez d’abord un compte.');
     const t = ticker.trim().toUpperCase();
     const q = type === 'achat' || type === 'vente' ? num(quantite) : 0;
@@ -184,7 +215,7 @@ export function FormulaireTransaction({
     if (avisPea?.niveau === 'alerte' && !confirm(`${avisPea.message}\n\nL’ajouter quand même à « ${compte.nom} » ?`))
       return;
 
-    const msg = onAjout({
+    const operation: Transaction = {
       id: crypto.randomUUID(),
       compteId: compte.id,
       date,
@@ -204,9 +235,16 @@ export function FormulaireTransaction({
             ...(fiscalite !== 'non_impose' && num(etranger) > 0 ? { retenueEtrangere: num(etranger) } : {}),
           }
         : {}),
-    });
+    };
+    let msg: string | null = null;
+    if (commeOrdre && onOrdre) onOrdre(operation);
+    else {
+      msg = onAjout(operation);
+      if (!msg && ordreSuivi && onExecute) onExecute(ordreSuivi.id, q);
+    }
     setErreur(msg);
     if (!msg) {
+      setOrdreSuivi(null);
       setQuantite('');
       setPrix('');
       setPrixDollar('');
@@ -489,9 +527,25 @@ export function FormulaireTransaction({
             {avisPea.message}
           </p>
         )}
+        {ordreSuivi && (
+          <p className="note">
+            Ordre exécuté ({ordreSuivi.type === 'achat' ? 'achat' : 'vente'} de {ordreSuivi.quantite}{' '}
+            {ordreSuivi.ticker}) : mettez la <strong>date</strong>, le <strong>prix</strong> et les{' '}
+            <strong>frais</strong> de l’avis d’opéré. Si une partie seulement est passée, mettez la quantité exécutée :
+            le reste restera en ordre.{' '}
+            <button type="button" className="lien" onClick={() => setOrdreSuivi(null)}>
+              Ce n’est pas un ordre
+            </button>
+          </p>
+        )}
         <button type="submit" className="principal">
-          Ajouter
+          {ordreSuivi ? 'Enregistrer l’opération exécutée' : 'Ajouter'}
         </button>
+        {ordre && onOrdre && !ordreSuivi && (
+          <button type="button" onClick={() => soumettre(null, true)}>
+            Ordre en cours (pas encore exécuté)
+          </button>
+        )}
         {erreur && (
           <p className="erreur" role="alert">
             {erreur}

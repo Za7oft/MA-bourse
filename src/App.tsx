@@ -28,6 +28,7 @@ import { FraisParDefaut } from './components/FraisParDefaut';
 import { CoursAutomatiques } from './components/CoursAutomatiques';
 import { calculerFrais, parametresVides, placeDuCode, TAUX_TTF_DEFAUT, tarifPour } from './frais';
 import { ACompleter } from './components/ACompleter';
+import { Ordres } from './components/Ordres';
 
 const TOUS = 'tous';
 
@@ -191,9 +192,31 @@ export default function App() {
     message: null,
     erreurs: {},
   });
-  const codesSuivis = [...new Set(positions.filter((p) => p.quantite > 0).map((p) => p.ticker))];
+  const ordres = donnees.ordres ?? [];
+  // Actions détenues et actions des ordres en cours : leurs cours sont suivis.
+  const codesSuivis = [
+    ...new Set([...positions.filter((p) => p.quantite > 0).map((p) => p.ticker), ...ordres.map((o) => o.ticker)]),
+  ];
   // Tous les codes déjà utilisés (pour la formule Google, qui sert aussi aux actions vendues puis rachetées).
-  const tousLesCodes = [...new Set(donnees.transactions.filter(estOperationTitre).map((t) => t.ticker))];
+  const tousLesCodes = [
+    ...new Set([...donnees.transactions.filter(estOperationTitre).map((t) => t.ticker), ...ordres.map((o) => o.ticker)]),
+  ];
+  // Ordres : passer un ordre exécuté au formulaire, enlever ce qui a été exécuté ou annulé.
+  const [aRemplir, setARemplir] = useState<{ ordre: Transaction; cle: number } | null>(null);
+  const ajouterOrdre = (o: Transaction) => setDonnees((prec) => ({ ...prec, ordres: [...(prec.ordres ?? []), o] }));
+  const ordreExecute = (id: string, quantite: number) =>
+    setDonnees((prec) => ({
+      ...prec,
+      ordres: (prec.ordres ?? [])
+        .map((o) => (o.id === id ? { ...o, quantite: Math.round((o.quantite - quantite) * 1e6) / 1e6 } : o))
+        .filter((o) => o.quantite > 0),
+    }));
+  const coursEuro = (ticker: string): number | null => {
+    const c = donnees.cours[ticker];
+    if (c == null || !Number.isFinite(c)) return null;
+    if (deviseDe(ticker) !== 'USD') return c;
+    return tauxActuel?.taux ? c / tauxActuel.taux : null;
+  };
   // Actions détenues absentes de la feuille Google : bandeau « mettez à jour votre feuille ».
   const [manquantsFeuille, setManquantsFeuille] = useState<string[]>([]);
   const [noteFeuille, setNoteFeuille] = useState<string | null>(null);
@@ -466,6 +489,7 @@ export default function App() {
               parametres={donnees.parametres}
               tmi={donnees.parametres?.tmi ?? 30}
               plans={donnees.plans}
+              ordres={ordres}
               onPlan={(cle, lignes) => setDonnees((prec) => ({ ...prec, plans: { ...prec.plans, [cle]: lignes } }))}
               onSupprimerValeur={(compteId, ticker) =>
                 setDonnees((prec) => ({
@@ -478,8 +502,11 @@ export default function App() {
           <Repliable cle="repartition" titre="Répartition">
             <Repartition positions={positionsVues} />
           </Repliable>
-          <Repliable cle="nouvelle" titre="Nouvelle opération">
+          <Repliable cle="nouvelle" titre="Nouvelle opération" ouvrir={aRemplir?.cle}>
             <FormulaireTransaction
+              onOrdre={ajouterOrdre}
+              aRemplir={aRemplir}
+              onExecute={ordreExecute}
               comptes={comptes}
               compteParDefaut={compteChoisi?.id ?? comptes[0].id}
               onAjout={ajouter}
@@ -487,6 +514,16 @@ export default function App() {
               parametres={donnees.parametres}
               deviseDe={deviseDe}
               relais={relais}
+            />
+          </Repliable>
+          <Repliable cle="ordres" titre={`Ordres en cours${ordres.length ? ` (${ordres.length})` : ''}`}>
+            <Ordres
+              ordres={ordres}
+              comptes={comptes}
+              noms={donnees.noms ?? {}}
+              coursEuro={coursEuro}
+              onExecute={(o) => setARemplir({ ordre: o, cle: Date.now() })}
+              onAnnuler={(id) => setDonnees((prec) => ({ ...prec, ordres: (prec.ordres ?? []).filter((o) => o.id !== id) }))}
             />
           </Repliable>
           <CollerOperations

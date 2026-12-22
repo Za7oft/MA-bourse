@@ -17,6 +17,8 @@ export interface Donnees {
   noms?: Record<string, string>;
   /** Plans de ventes du simulateur, par « compte|code ». */
   plans?: Record<string, { quantite: string; prix: string }[]>;
+  /** Ordres passés chez le courtier, pas encore exécutés (même forme qu'une opération ; prix = limite). */
+  ordres?: Transaction[];
 }
 
 export interface InfoCours {
@@ -124,6 +126,7 @@ export function valider(x: unknown): Donnees {
     infosCours?: unknown;
     noms?: unknown;
     plans?: unknown;
+    ordres?: unknown;
   };
   if (!d || !Array.isArray(d.transactions) || typeof d.cours !== 'object' || d.cours === null) {
     throw new Error('Ce fichier n’est pas une sauvegarde de Ma Bourse.');
@@ -141,9 +144,12 @@ export function valider(x: unknown): Donnees {
     cours: d.cours as Cours,
     ...(d.parametres && typeof d.parametres === 'object' ? { parametres: d.parametres as Parametres } : {}),
     ...(d.devises && typeof d.devises === 'object' ? { devises: d.devises as Record<string, Devise> } : {}),
-    ...(d.infosCours && typeof d.infosCours === 'object' ? { infosCours: d.infosCours as Record<string, InfoCours> } : {}),
+    ...(d.infosCours && typeof d.infosCours === 'object'
+      ? { infosCours: d.infosCours as Record<string, InfoCours> }
+      : {}),
     ...(d.noms && typeof d.noms === 'object' ? { noms: d.noms as Record<string, string> } : {}),
     ...(d.plans && typeof d.plans === 'object' ? { plans: d.plans as Donnees['plans'] } : {}),
+    ...(Array.isArray(d.ordres) ? { ordres: d.ordres as Transaction[] } : {}),
   };
 }
 
@@ -194,7 +200,17 @@ export function transactionsEnCsv(txs: Transaction[], comptes: Compte[]): string
   const lignes = [...txs]
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((t) =>
-      [t.date, texte(nomCompte(t.compteId)), t.type, t.ticker, t.isin ?? '', texte(t.nom), nombre(t.quantite), nombre(t.prix), nombre(t.frais)].join(';'),
+      [
+        t.date,
+        texte(nomCompte(t.compteId)),
+        t.type,
+        t.ticker,
+        t.isin ?? '',
+        texte(t.nom),
+        nombre(t.quantite),
+        nombre(t.prix),
+        nombre(t.frais),
+      ].join(';'),
     );
   return [entete, ...lignes].join('\n');
 }
@@ -231,12 +247,19 @@ export function reprendreQuantites(nouvelles: Donnees, anciennes: Donnees): { do
     nouvelId.set(ancienne.id, t.id);
     reprisesDe.set(t.id, ancienne);
     // La date aussi, si elle a été précisée dans l'application.
-    return { ...t, quantite: ancienne.quantite, frais: ancienne.frais, date: ancienne.date, dateApprox: ancienne.dateApprox };
+    return {
+      ...t,
+      quantite: ancienne.quantite,
+      frais: ancienne.frais,
+      date: ancienne.date,
+      dateApprox: ancienne.dateApprox,
+    };
   });
   // Lignes d'achat choisies pour les ventes : on suit les achats sous leur nouvel identifiant.
   transactions = transactions.map((t) => {
-    const affectations = reprisesDe.get(t.id)?.affectations
-      ?.filter((a) => nouvelId.has(a.achatId))
+    const affectations = reprisesDe
+      .get(t.id)
+      ?.affectations?.filter((a) => nouvelId.has(a.achatId))
       .map((a) => ({ ...a, achatId: nouvelId.get(a.achatId)! }));
     return affectations?.length ? { ...t, affectations } : t;
   });

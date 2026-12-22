@@ -9,6 +9,7 @@ import { dollars, euros, nombre, pourcent, prixEuros, signe, texteTaux } from '.
 import { ChoixLignes, dateLigne } from './ChoixLignes';
 import { Simulateur, type LignePlan } from './Simulateur';
 import { dividendeParAction } from '../simulateur';
+import { texteOrdre } from './Ordres';
 import type { Parametres } from '../frais';
 
 interface Props {
@@ -31,6 +32,8 @@ interface Props {
   tmi: number;
   plans: Record<string, LignePlan[]> | undefined;
   onPlan: (cle: string, lignes: LignePlan[]) => void;
+  /** Ordres en cours (rappel sur la carte de l'action). */
+  ordres?: Transaction[];
 }
 
 type TriPositions = 'tableau' | 'nom' | 'code' | 'valeur';
@@ -66,6 +69,7 @@ export function Positions({
   tmi,
   plans,
   onPlan,
+  ordres,
 }: Props) {
   const valeurPortefeuille = positions.reduce((s, x) => s + (x.quantite > 0 ? (x.valeur ?? x.investi) : 0), 0);
   const compte = (id: string) => comptes.find((c) => c.id === id);
@@ -173,6 +177,7 @@ export function Positions({
                       info={infosCours[p.ticker]}
                       taux={tauxActuel}
                       rendement={rendementDividende(transactions, p.compteId, p.ticker)}
+                      ordres={ordres?.filter((o) => o.compteId === p.compteId && o.ticker === p.ticker)}
                       onSupprimer={() => {
                         const n = transactions.filter((t) => t.compteId === p.compteId && t.ticker === p.ticker).length;
                         if (
@@ -269,8 +274,10 @@ function ResumeAction({
   info,
   taux,
   rendement,
+  ordres,
   onSupprimer,
 }: {
+  ordres?: Transaction[];
   taux?: TauxDate | null;
   rendement?: { annee: string; brut: number; net: number } | null;
   onSupprimer: () => void;
@@ -307,6 +314,9 @@ function ResumeAction({
           Supprimer
         </button>
       </div>
+      {ordres && ordres.length > 0 && (
+        <p className="rappel-ordre">Ordre en cours : {ordres.map(texteOrdre).join(' ; ')}</p>
+      )}
       <div className="resume-action-chiffres">
         <span>
           <em>Détenues</em> {nombre(p.quantite)}
