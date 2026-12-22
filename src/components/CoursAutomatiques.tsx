@@ -2,7 +2,13 @@ import { TitreRepliable } from './Repliable';
 import { useState } from 'react';
 import { expliquerErreur, normaliserRelais, recupererCours } from '../coursAuto';
 import { adresseLecture, coursDeLaFeuille, formuleGoogle, separateurGoogle } from '../coursGoogle';
-import { adresseProgramme, coursDuProgramme, ecrireFormuleParProgramme, TEXTE_PROGRAMME } from '../programmeGoogle';
+import {
+  adresseProgramme,
+  attendreLaFeuille,
+  coursDuProgramme,
+  ecrireFormuleParProgramme,
+  TEXTE_PROGRAMME,
+} from '../programmeGoogle';
 import { codeGoogle } from '../coursGoogle';
 
 interface Props {
@@ -362,11 +368,13 @@ function ReglageProgramme({
         setTest({ ok: false, message: (e as Error).message });
       } else {
         try {
-          setTest({ ok: true, message: 'Lecture directe impossible ici : essai par votre feuille (10 secondes)…' });
+          setTest({
+            ok: true,
+            message: 'Lecture directe impossible ici : essai par votre feuille (jusqu’à 40 secondes)…',
+          });
           await ecrireFormuleParProgramme(a, codes);
-          await new Promise((ok) => setTimeout(ok, 8000));
-          const f = await coursDeLaFeuille(feuilleGoogle);
           const attendus = codes.map((k) => k.toUpperCase()).filter((k) => codeGoogle(k));
+          const f = await attendreLaFeuille(() => coursDeLaFeuille(feuilleGoogle), attendus);
           const absents = attendus.filter((k) => !f.presents.includes(k));
           if (absents.length > 0)
             throw new Error(

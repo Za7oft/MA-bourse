@@ -16,7 +16,7 @@ import { estOperationTitre, type Compte, type Devise, type Position, type Transa
 import { tauxDuJourDe, useTauxActuel } from './taux';
 import { recupererCours, type CoursRecu } from './coursAuto';
 import { coursDeLaFeuille, formuleGoogle, separateurGoogle } from './coursGoogle';
-import { coursDuProgramme, ecrireFormuleParProgramme } from './programmeGoogle';
+import { attendreLaFeuille, coursDuProgramme, ecrireFormuleParProgramme } from './programmeGoogle';
 import { Resume } from './components/Resume';
 import { Positions } from './components/Positions';
 import { Repartition } from './components/Repartition';
@@ -272,8 +272,7 @@ export default function App() {
           if (programmeGoogle && absents.length > 0) {
             try {
               await ecrireFormuleParProgramme(programmeGoogle, tousLesCodes);
-              await new Promise((ok) => setTimeout(ok, 8000));
-              g = await coursDeLaFeuille(feuilleGoogle);
+              g = await attendreLaFeuille(() => coursDeLaFeuille(feuilleGoogle), absents);
             } catch {
               /* le bandeau proposera de recopier la formule */
             }

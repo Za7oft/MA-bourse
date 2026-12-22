@@ -201,3 +201,23 @@ export async function ecrireFormuleParProgramme(lien: string, codes: string[]): 
   if (morceaux.length === 0) return;
   await fetch(`${url}?ecrire=1&c=${encodeURIComponent(morceaux.join('~'))}`, { mode: 'no-cors' });
 }
+
+/** Relit la feuille jusqu'à y trouver tous les codes attendus (Google recalcule la formule : 5 à 40 secondes). */
+export async function attendreLaFeuille<T extends { presents: string[] }>(
+  lire: () => Promise<T>,
+  attendus: string[],
+  essais = 8,
+): Promise<T> {
+  let dernier: T | null = null;
+  for (let i = 0; i < essais; i++) {
+    await new Promise((ok) => setTimeout(ok, 5000));
+    try {
+      dernier = await lire();
+      if (attendus.every((k) => dernier!.presents.includes(k.toUpperCase()))) return dernier;
+    } catch {
+      /* la feuille est peut-être en plein calcul : on réessaie */
+    }
+  }
+  if (dernier) return dernier;
+  return lire();
+}
