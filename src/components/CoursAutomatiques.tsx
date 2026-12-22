@@ -2,10 +2,13 @@ import { TitreRepliable } from './Repliable';
 import { useState } from 'react';
 import { expliquerErreur, normaliserRelais, recupererCours } from '../coursAuto';
 import { adresseLecture, coursDeLaFeuille, formuleGoogle, separateurGoogle } from '../coursGoogle';
+import { adresseProgramme, coursDuProgramme, TEXTE_PROGRAMME } from '../programmeGoogle';
 
 interface Props {
   relais?: string;
   feuilleGoogle?: string;
+  programmeGoogle?: string;
+  onProgramme: (adresse: string) => void;
   /** Codes de toutes les actions du portefeuille (pour la formule Google). */
   codes: string[];
   onChange: (relais: string) => void;
@@ -14,22 +17,34 @@ interface Props {
 }
 
 /** Réglage des cours automatiques : par Google Sheets (conseillé), ou par le relais Yahoo. */
-export function CoursAutomatiques({ relais, feuilleGoogle, codes, onChange, onFeuille, onMajCours }: Props) {
-  const [ouvert, setOuvert] = useState(!feuilleGoogle);
+export function CoursAutomatiques({
+  relais,
+  feuilleGoogle,
+  programmeGoogle,
+  onProgramme,
+  codes,
+  onChange,
+  onFeuille,
+  onMajCours,
+}: Props) {
+  const [ouvert, setOuvert] = useState(!feuilleGoogle && !programmeGoogle);
   const { formule, refuses } = formuleGoogle(codes, separateurGoogle());
 
   return (
     <section>
       <TitreRepliable titre="Cours automatiques" ouvert={ouvert} onBasculer={() => setOuvert(!ouvert)} />
       <p className="sous">
-        {feuilleGoogle
-          ? 'Activés : les cours viennent de Google, par votre feuille Google Sheets. Seuls les codes des actions y figurent.'
-          : relais
-            ? 'Activés par le relais Yahoo, qui ne répond pas toujours. Conseillé : passer par Google Sheets (ci-dessous).'
-            : 'Pas encore activés : les cours se tapent à la main.'}
+        {programmeGoogle
+          ? 'Activés par votre programme Google : une nouvelle action est prise en compte toute seule. Seuls les codes des actions lui sont envoyés.'
+          : feuilleGoogle
+            ? 'Activés : les cours viennent de Google, par votre feuille Google Sheets. Seuls les codes des actions y figurent.'
+            : relais
+              ? 'Activés par le relais Yahoo, qui ne répond pas toujours. Conseillé : passer par Google Sheets (ci-dessous).'
+              : 'Pas encore activés : les cours se tapent à la main.'}
       </p>
       {ouvert && (
         <div className="cours-auto">
+          <ReglageProgramme programmeGoogle={programmeGoogle} onProgramme={onProgramme} onMajCours={onMajCours} />
           <ReglageGoogle
             feuilleGoogle={feuilleGoogle}
             formule={formule}
@@ -280,6 +295,144 @@ function ReglageRelais({ relais, onChange }: { relais?: string; onChange: (relai
         )}
       </div>
       {test && <p className={test.ok ? 'note' : 'erreur'}>{test.message}</p>}
+    </div>
+  );
+}
+
+function ReglageProgramme({
+  programmeGoogle,
+  onProgramme,
+  onMajCours,
+}: {
+  programmeGoogle?: string;
+  onProgramme: (adresse: string) => void;
+  onMajCours: () => void;
+}) {
+  const [adresse, setAdresse] = useState(programmeGoogle ?? '');
+  const [copie, setCopie] = useState<string | null>(null);
+  const [test, setTest] = useState<{ ok: boolean; message: string } | null>(null);
+  const [enTest, setEnTest] = useState(false);
+
+  const copier = async () => {
+    try {
+      await navigator.clipboard.writeText(TEXTE_PROGRAMME);
+      setCopie('Programme copié.');
+    } catch {
+      setCopie('Copie impossible : sélectionnez le texte ci-dessous et copiez-le.');
+    }
+  };
+  const tester = async () => {
+    const a = adresseProgramme(adresse);
+    if (!a)
+      return setTest({
+        ok: false,
+        message:
+          'Collez l’adresse donnée par Google : elle commence par https://script.google.com/macros/s/ et se termine par /exec.',
+      });
+    setEnTest(true);
+    setTest(null);
+    try {
+      const r = await coursDuProgramme(a, ['AI.PA']);
+      const c = r.cours['AI.PA'];
+      if (c == null)
+        throw new Error(
+          'Le programme répond, mais sans cours (Google calcule peut-être encore : réessayez dans une minute).',
+        );
+      onProgramme(a);
+      setAdresse(a);
+      setTest({
+        ok: true,
+        message: `Ça marche : Air Liquide à ${String(c).replace('.', ',')} €. Adresse enregistrée : les cours viennent maintenant du programme.`,
+      });
+      onMajCours();
+    } catch (e) {
+      setTest({ ok: false, message: (e as Error).message });
+    }
+    setEnTest(false);
+  };
+
+  return (
+    <div className="reglage-google">
+      <h3>Par un programme Google (le plus simple au téléphone)</h3>
+      <p className="sous">
+        Un petit programme, installé une seule fois depuis l’ordinateur dans votre feuille Google. Ensuite,
+        l’application lui envoie les codes de vos actions et reçoit les cours : une nouvelle action est prise en compte
+        toute seule, sans rien coller ni vous connecter sur le téléphone. Il ne reçoit que des codes d’actions et ne
+        garde rien.
+      </p>
+      <details open={!programmeGoogle}>
+        <summary>Installer le programme (sur l’ordinateur, une seule fois)</summary>
+        <ol className="guide">
+          <li>
+            Sur l’ordinateur, ouvrez cette application, ici même, et touchez :{' '}
+            <button className="principal" onClick={copier}>
+              Copier le programme
+            </button>
+            {copie && <span className="note"> {copie}</span>}
+            <textarea
+              className="formule"
+              readOnly
+              value={TEXTE_PROGRAMME}
+              rows={3}
+              onFocus={(e) => e.target.select()}
+            />
+          </li>
+          <li>
+            Ouvrez votre feuille Google (celle des cours). Menu <strong>Extensions</strong> →{' '}
+            <strong>Apps Script</strong>. Une page s’ouvre avec un peu de texte : effacez tout (Ctrl+A puis Suppr),
+            collez le programme (Ctrl+V), puis cliquez sur la disquette <strong>« Enregistrer »</strong>.
+          </li>
+          <li>
+            En haut à droite : <strong>Déployer</strong> → <strong>Nouveau déploiement</strong>. Cliquez sur la roue
+            dentée à côté de « Sélectionner le type » → <strong>Application Web</strong>. Réglez{' '}
+            <strong>« Exécuter en tant que : Moi »</strong> et <strong>« Qui a accès : Tout le monde »</strong>, puis{' '}
+            <strong>Déployer</strong>.
+          </li>
+          <li>
+            Google demande d’<strong>autoriser l’accès</strong> : choisissez votre compte. Un écran prévient « Google
+            n’a pas validé cette application » : c’est normal, c’est votre propre programme. Cliquez sur{' '}
+            <strong>« Paramètres avancés »</strong>, puis <strong>« Accéder à … (non sécurisé) »</strong>, puis{' '}
+            <strong>« Autoriser »</strong>.
+          </li>
+          <li>
+            Google affiche l’<strong>URL de l’application Web</strong> (elle se termine par /exec) : cliquez sur{' '}
+            <strong>Copier</strong>. Envoyez-la-vous (e-mail ou note) pour l’avoir sur le téléphone.
+          </li>
+          <li>Sur le téléphone, collez cette adresse ci-dessous et touchez « Tester et enregistrer ».</li>
+        </ol>
+      </details>
+      <label>
+        Adresse du programme
+        <input
+          value={adresse}
+          onChange={(e) => setAdresse(e.target.value)}
+          placeholder="https://script.google.com/macros/s/…/exec"
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+        />
+      </label>
+      <div className="boutons">
+        <button className="principal" onClick={tester} disabled={enTest}>
+          {enTest ? 'Test en cours… (quelques secondes)' : 'Tester et enregistrer'}
+        </button>
+        {programmeGoogle && (
+          <button
+            onClick={() => {
+              onProgramme('');
+              setAdresse('');
+              setTest(null);
+            }}
+          >
+            Désactiver
+          </button>
+        )}
+      </div>
+      {test && <p className={test.ok ? 'note' : 'erreur'}>{test.message}</p>}
+      <p className="sous">
+        Votre feuille et sa formule restent en secours : si le programme ne répond pas, les cours sont lus dans la
+        feuille comme avant.
+      </p>
     </div>
   );
 }

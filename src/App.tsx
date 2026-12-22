@@ -16,6 +16,7 @@ import { estOperationTitre, type Compte, type Devise, type Position, type Transa
 import { tauxDuJourDe, useTauxActuel } from './taux';
 import { recupererCours, type CoursRecu } from './coursAuto';
 import { coursDeLaFeuille, formuleGoogle, separateurGoogle } from './coursGoogle';
+import { coursDuProgramme } from './programmeGoogle';
 import { Resume } from './components/Resume';
 import { Positions } from './components/Positions';
 import { Repartition } from './components/Repartition';
@@ -186,7 +187,8 @@ export default function App() {
   // À l'ouverture (au plus toutes les 15 min) et sur demande.
   const relais = donnees.parametres?.relais;
   const feuilleGoogle = donnees.parametres?.feuilleGoogle;
-  const coursActifs = !!relais || !!feuilleGoogle;
+  const programmeGoogle = donnees.parametres?.programmeGoogle;
+  const coursActifs = !!relais || !!feuilleGoogle || !!programmeGoogle;
   const [etatCours, setEtatCours] = useState<{ enCours: boolean; message: string | null; erreurs: Record<string, string> }>({
     enCours: false,
     message: null,
@@ -243,7 +245,26 @@ export default function App() {
       let erreurs: Record<string, string> = {};
       let reste = codesSuivis;
       let noteNoms = '';
-      if (feuilleGoogle) {
+      let parProgramme = false;
+      // Programme Google : les codes sont envoyés, rien à coller dans la feuille.
+      if (programmeGoogle) {
+        try {
+          const g = await coursDuProgramme(programmeGoogle, codesSuivis);
+          parProgramme = true;
+          if (Object.keys(g.noms).length > 0) setDonnees((prec) => ({ ...prec, noms: { ...prec.noms, ...g.noms } }));
+          for (const code of codesSuivis) {
+            const prix = g.cours[code.toUpperCase()];
+            if (prix != null) recus[code] = { prix, devise: deviseDe(code), heure: Date.now(), place: 'Google', nom: '' };
+            else erreurs[code] = 'Google ne connaît pas ce code';
+          }
+          setPresentsFeuille(null);
+          reste = Object.keys(erreurs);
+        } catch (e) {
+          if (!feuilleGoogle && !relais) throw e;
+          noteNoms = ` Programme Google : ${(e as Error).message} Cours lus dans la feuille à la place.`;
+        }
+      }
+      if (feuilleGoogle && !parProgramme) {
         try {
           const g = await coursDeLaFeuille(feuilleGoogle);
           noteNoms = !g.avecNoms
@@ -322,7 +343,7 @@ export default function App() {
     coursLances.current = true;
     const derniere = Number(localStorage.getItem('ma-bourse:cours-maj') ?? 0);
     // La feuille Google se relit à chaque ouverture ; le relais Yahoo, au plus toutes les 15 min.
-    if (feuilleGoogle || Date.now() - derniere > 15 * 60 * 1000) void majCoursAuto();
+    if (feuilleGoogle || programmeGoogle || Date.now() - derniere > 15 * 60 * 1000) void majCoursAuto();
   });
 
   const importer = async (f: File) => {
@@ -572,6 +593,13 @@ export default function App() {
       <CoursAutomatiques
         relais={relais}
         feuilleGoogle={feuilleGoogle}
+        programmeGoogle={programmeGoogle}
+        onProgramme={(a) =>
+          setDonnees((prec) => ({
+            ...prec,
+            parametres: { ...(prec.parametres ?? parametresVides()), programmeGoogle: a || undefined },
+          }))
+        }
         codes={tousLesCodes}
         onChange={(r) =>
           setDonnees((prec) => ({ ...prec, parametres: { ...(prec.parametres ?? parametresVides()), relais: r || undefined } }))
