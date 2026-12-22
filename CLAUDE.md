@@ -8,6 +8,7 @@ Application de suivi d'un portefeuille boursier (PEA, compte-titres), utilisée 
 - Poser les questions **avant** de coder chaque étape ; ne rien supposer sur ses choix.
 - Avancer étape par étape, dans l'ordre ci-dessous, et montrer le résultat (en ligne, testable sur le téléphone) après chaque étape.
 - Cocher l'étape dans ce fichier quand elle est terminée et validée.
+- Questions qui ne touchent pas l'application (explications de bourse, de fiscalité, de calcul) : lui proposer de les poser dans la « conversation annexe » de Claude (sous chaque message), pour garder ce fil pour l'application (demandé le 22/12/2026).
 
 ## Confidentialité
 
