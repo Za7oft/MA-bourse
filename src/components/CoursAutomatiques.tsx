@@ -2,7 +2,8 @@ import { TitreRepliable } from './Repliable';
 import { useState } from 'react';
 import { expliquerErreur, normaliserRelais, recupererCours } from '../coursAuto';
 import { adresseLecture, coursDeLaFeuille, formuleGoogle, separateurGoogle } from '../coursGoogle';
-import { adresseProgramme, coursDuProgramme, TEXTE_PROGRAMME } from '../programmeGoogle';
+import { adresseProgramme, coursDuProgramme, ecrireFormuleParProgramme, TEXTE_PROGRAMME } from '../programmeGoogle';
+import { codeGoogle } from '../coursGoogle';
 
 interface Props {
   relais?: string;
@@ -44,7 +45,13 @@ export function CoursAutomatiques({
       </p>
       {ouvert && (
         <div className="cours-auto">
-          <ReglageProgramme programmeGoogle={programmeGoogle} onProgramme={onProgramme} onMajCours={onMajCours} />
+          <ReglageProgramme
+            programmeGoogle={programmeGoogle}
+            onProgramme={onProgramme}
+            onMajCours={onMajCours}
+            feuilleGoogle={feuilleGoogle}
+            codes={codes}
+          />
           <ReglageGoogle
             feuilleGoogle={feuilleGoogle}
             formule={formule}
@@ -303,7 +310,11 @@ function ReglageProgramme({
   programmeGoogle,
   onProgramme,
   onMajCours,
+  feuilleGoogle,
+  codes,
 }: {
+  feuilleGoogle?: string;
+  codes: string[];
   programmeGoogle?: string;
   onProgramme: (adresse: string) => void;
   onMajCours: () => void;
@@ -346,7 +357,33 @@ function ReglageProgramme({
       });
       onMajCours();
     } catch (e) {
-      setTest({ ok: false, message: (e as Error).message });
+      // Réponse illisible par ce navigateur : le programme peut quand même récrire la formule de la feuille.
+      if (!feuilleGoogle) {
+        setTest({ ok: false, message: (e as Error).message });
+      } else {
+        try {
+          setTest({ ok: true, message: 'Lecture directe impossible ici : essai par votre feuille (10 secondes)…' });
+          await ecrireFormuleParProgramme(a, codes);
+          await new Promise((ok) => setTimeout(ok, 8000));
+          const f = await coursDeLaFeuille(feuilleGoogle);
+          const attendus = codes.map((k) => k.toUpperCase()).filter((k) => codeGoogle(k));
+          const absents = attendus.filter((k) => !f.presents.includes(k));
+          if (absents.length > 0)
+            throw new Error(
+              `Le programme n’a pas pu mettre à jour la feuille (manque ${absents.slice(0, 5).join(', ')}). Vérifiez qu’il est en version 3 (recopiez-le et faites « Nouvelle version »). Détail : ${(e as Error).message}`,
+            );
+          onProgramme(a);
+          setAdresse(a);
+          setTest({
+            ok: true,
+            message:
+              'Ça marche, par votre feuille : le programme y ajoute lui-même les nouvelles actions. Adresse enregistrée, plus rien à coller.',
+          });
+          onMajCours();
+        } catch (e2) {
+          setTest({ ok: false, message: (e2 as Error).message });
+        }
+      }
     }
     setEnTest(false);
   };

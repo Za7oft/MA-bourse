@@ -13,13 +13,25 @@ function doGet(e) {
     return p.length === 2 && /^[A-Z0-9][A-Z0-9.\\-]{0,24}$/.test(p[0]) && /^[A-Z0-9][A-Z0-9:.\\-]{0,30}$/.test(p[1]);
   }).slice(0, 300);
   var rappel = String((e && e.parameter && e.parameter.rappel) || '');
-  var reponse = { programme: 'ma-bourse', version: 2, cours: {}, noms: {} };
+  var reponse = { programme: 'ma-bourse', version: 3, cours: {}, noms: {} };
   if (paires.length === 0) return sortie(reponse, rappel);
+  if (e.parameter.ecrire === '1') {
+    // Met à jour la formule de la case A1 (celle que l'application lit) avec ces codes.
+    var cible = feuilleDesCours();
+    if (cible) {
+      var morceaux = paires.map(function (p) {
+        return '"~' + p[0] + '="&IFERROR(GOOGLEFINANCE("' + p[1] + '"))&"="&IFERROR(GOOGLEFINANCE("' + p[1] + '","name"))';
+      });
+      cible.getRange('A1').setFormula('="v2"&"~@MAJ="&TEXT(NOW(),"dd/mm/yyyy hh:mm")&' + morceaux.join('&'));
+      reponse.ecrit = paires.length;
+    }
+    return sortie(reponse, rappel);
+  }
   var verrou = LockService.getScriptLock();
   verrou.waitLock(25000);
   try {
     var classeur = SpreadsheetApp.getActive();
-    var feuille = classeur.getSheetByName('Ma Bourse programme') || classeur.insertSheet('Ma Bourse programme');
+    var feuille = classeur.getSheetByName('Ma Bourse programme') || classeur.insertSheet('Ma Bourse programme', classeur.getNumSheets());
     feuille.clear();
     var zone = feuille.getRange(1, 1, paires.length, 2);
     zone.setFormulas(paires.map(function (p) {
@@ -44,6 +56,18 @@ function doGet(e) {
     verrou.releaseLock();
   }
   return sortie(reponse, rappel);
+}
+
+// La feuille dont la case A1 contient la formule des cours (sinon la première qui n'est pas celle du programme).
+function feuilleDesCours() {
+  var feuilles = SpreadsheetApp.getActive().getSheets();
+  for (var i = 0; i < feuilles.length; i++) {
+    if (String(feuilles[i].getRange('A1').getFormula()).indexOf('"v2"') >= 0) return feuilles[i];
+  }
+  for (var j = 0; j < feuilles.length; j++) {
+    if (feuilles[j].getName() !== 'Ma Bourse programme') return feuilles[j];
+  }
+  return null;
 }
 
 function sortie(objet, rappel) {
@@ -160,4 +184,20 @@ function lireParScript(requete: string): Promise<{ programme?: string }> {
     balise.src = `${requete}&rappel=${nom}`;
     document.head.appendChild(balise);
   });
+}
+
+/**
+ * Seconde voie, quand la réponse du programme ne peut pas être lue par le navigateur : on lui demande seulement
+ * de récrire la formule de la case A1 avec tous les codes (sans lire sa réponse), puis l'application relit la
+ * feuille comme d'habitude. À appeler avec TOUS les codes : la formule est remplacée.
+ */
+export async function ecrireFormuleParProgramme(lien: string, codes: string[]): Promise<void> {
+  const url = adresseProgramme(lien);
+  if (!url) throw new Error('Adresse du programme Google incorrecte.');
+  const morceaux = [...new Set(codes.map((c) => c.trim().toUpperCase()))]
+    .map((code) => [code, codeGoogle(code)] as const)
+    .filter(([, g]) => g)
+    .map(([code, g]) => `${code}=${g}`);
+  if (morceaux.length === 0) return;
+  await fetch(`${url}?ecrire=1&c=${encodeURIComponent(morceaux.join('~'))}`, { mode: 'no-cors' });
 }

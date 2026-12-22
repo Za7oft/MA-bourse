@@ -16,7 +16,7 @@ import { estOperationTitre, type Compte, type Devise, type Position, type Transa
 import { tauxDuJourDe, useTauxActuel } from './taux';
 import { recupererCours, type CoursRecu } from './coursAuto';
 import { coursDeLaFeuille, formuleGoogle, separateurGoogle } from './coursGoogle';
-import { coursDuProgramme } from './programmeGoogle';
+import { coursDuProgramme, ecrireFormuleParProgramme } from './programmeGoogle';
 import { Resume } from './components/Resume';
 import { Positions } from './components/Positions';
 import { Repartition } from './components/Repartition';
@@ -261,12 +261,23 @@ export default function App() {
           reste = Object.keys(erreurs);
         } catch (e) {
           if (!feuilleGoogle && !relais) throw e;
-          noteNoms = ` Programme Google : ${(e as Error).message} Cours lus dans la feuille à la place.`;
+          if (!feuilleGoogle) noteNoms = ` Programme Google : ${(e as Error).message}`;
         }
       }
       if (feuilleGoogle && !parProgramme) {
         try {
-          const g = await coursDeLaFeuille(feuilleGoogle);
+          let g = await coursDeLaFeuille(feuilleGoogle);
+          // Des codes manquent et le programme est installé : il récrit lui-même la formule, puis on relit.
+          const absents = codesSuivis.filter((c) => !g.presents.includes(c.toUpperCase()));
+          if (programmeGoogle && absents.length > 0) {
+            try {
+              await ecrireFormuleParProgramme(programmeGoogle, tousLesCodes);
+              await new Promise((ok) => setTimeout(ok, 8000));
+              g = await coursDeLaFeuille(feuilleGoogle);
+            } catch {
+              /* le bandeau proposera de recopier la formule */
+            }
+          }
           noteNoms = !g.avecNoms
             ? ' Noms des valeurs : la feuille Google a encore l’ancienne formule (elle doit commencer par ="v2").'
             : Object.keys(g.noms).length === 0
@@ -337,6 +348,14 @@ export default function App() {
       setEtatCours({ enCours: false, message: (e as Error).message, erreurs: {} });
     }
   };
+  // Programme Google installé : une nouvelle action manquante dans la feuille y est ajoutée toute seule.
+  const dernierAjout = useRef('');
+  useEffect(() => {
+    const cle = manquantsFeuille.join(',');
+    if (!programmeGoogle || !cle || etatCours.enCours || dernierAjout.current === cle) return;
+    dernierAjout.current = cle;
+    void majCoursAuto();
+  });
   const coursLances = useRef(false);
   useEffect(() => {
     if (coursLances.current || !coursActifs || codesSuivis.length === 0) return;
@@ -433,7 +452,12 @@ export default function App() {
         </div>
       )}
 
-      {feuilleGoogle && manquantsFeuille.length > 0 && (
+      {feuilleGoogle && programmeGoogle && manquantsFeuille.length > 0 && etatCours.enCours && (
+        <div className="rappel" role="status">
+          <span>Ajout de {manquantsFeuille.join(', ')} à votre feuille Google par le programme… (quelques secondes)</span>
+        </div>
+      )}
+      {feuilleGoogle && manquantsFeuille.length > 0 && !(programmeGoogle && etatCours.enCours) && (
         <div className="rappel" role="status">
           <span>
             Nouvelle action ({manquantsFeuille.join(', ')}) : mettez à jour votre feuille Google pour avoir son cours.

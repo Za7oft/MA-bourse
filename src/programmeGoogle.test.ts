@@ -34,9 +34,19 @@ describe('programme Google', () => {
         ]),
     };
     const feuille = { clear: () => undefined, getRange: () => zone };
+    let a1 = '="v2"&"ancienne"';
+    const principale = {
+      getName: () => 'Feuille 1',
+      getRange: () => ({ getFormula: () => a1, setFormula: (f: string) => (a1 = f) }),
+    };
     const google = {
       SpreadsheetApp: {
-        getActive: () => ({ getSheetByName: () => feuille, insertSheet: () => feuille }),
+        getActive: () => ({
+          getSheetByName: () => feuille,
+          insertSheet: () => feuille,
+          getNumSheets: () => 1,
+          getSheets: () => [principale],
+        }),
         flush: () => undefined,
       },
       LockService: { getScriptLock: () => ({ waitLock: () => undefined, releaseLock: () => undefined }) },
@@ -50,7 +60,7 @@ describe('programme Google', () => {
     const sortie = JSON.parse(doGet({ parameter: { c: 'AI.PA=EPA:AI~X.PA=EPA:X~bad"=1' } }));
     expect(sortie).toEqual({
       programme: 'ma-bourse',
-      version: 2,
+      version: 3,
       cours: { 'AI.PA': 182.5 },
       noms: { 'AI.PA': 'Air Liquide' },
     });
@@ -58,6 +68,11 @@ describe('programme Google', () => {
       ['=GOOGLEFINANCE("EPA:AI")', '=GOOGLEFINANCE("EPA:AI","name")'],
       ['=GOOGLEFINANCE("EPA:X")', '=GOOGLEFINANCE("EPA:X","name")'],
     ]);
+    const ecrit = JSON.parse(doGet({ parameter: { c: 'AI.PA=EPA:AI~MC.PA=EPA:MC', ecrire: '1' } }));
+    expect(ecrit.ecrit).toBe(2);
+    expect(a1).toBe(
+      '="v2"&"~@MAJ="&TEXT(NOW(),"dd/mm/yyyy hh:mm")&"~AI.PA="&IFERROR(GOOGLEFINANCE("EPA:AI"))&"="&IFERROR(GOOGLEFINANCE("EPA:AI","name"))&"~MC.PA="&IFERROR(GOOGLEFINANCE("EPA:MC"))&"="&IFERROR(GOOGLEFINANCE("EPA:MC","name"))',
+    );
     expect(doGet({ parameter: { c: 'AI.PA=EPA:AI', rappel: 'maBourse1' } })).toMatch(
       /^maBourse1\(\{"programme":"ma-bourse"/,
     );
