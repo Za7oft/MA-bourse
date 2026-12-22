@@ -12,8 +12,9 @@ function doGet(e) {
   var paires = demande.split('~').map(function (p) { return p.split('='); }).filter(function (p) {
     return p.length === 2 && /^[A-Z0-9][A-Z0-9.\\-]{0,24}$/.test(p[0]) && /^[A-Z0-9][A-Z0-9:.\\-]{0,30}$/.test(p[1]);
   }).slice(0, 300);
-  var reponse = { programme: 'ma-bourse', version: 1, cours: {}, noms: {} };
-  if (paires.length === 0) return sortie(reponse);
+  var rappel = String((e && e.parameter && e.parameter.rappel) || '');
+  var reponse = { programme: 'ma-bourse', version: 2, cours: {}, noms: {} };
+  if (paires.length === 0) return sortie(reponse, rappel);
   var verrou = LockService.getScriptLock();
   verrou.waitLock(25000);
   try {
@@ -42,11 +43,16 @@ function doGet(e) {
   } finally {
     verrou.releaseLock();
   }
-  return sortie(reponse);
+  return sortie(reponse, rappel);
 }
 
-function sortie(objet) {
-  return ContentService.createTextOutput(JSON.stringify(objet)).setMimeType(ContentService.MimeType.JSON);
+function sortie(objet, rappel) {
+  var texte = JSON.stringify(objet);
+  // Réponse lisible aussi par une simple balise <script> (certains navigateurs bloquent l'autre façon).
+  if (/^[A-Za-z_$][\\w$]*$/.test(rappel)) {
+    return ContentService.createTextOutput(rappel + '(' + texte + ');').setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return ContentService.createTextOutput(texte).setMimeType(ContentService.MimeType.JSON);
 }
 `;
 
@@ -80,24 +86,17 @@ export async function coursDuProgramme(lien: string, codes: string[]): Promise<R
     }
   }
   if (morceaux.length === 0) return { cours: {}, noms: {}, demandes, refuses };
-  let r: Response;
+  const requete = `${url}?c=${encodeURIComponent(morceaux.join('~'))}`;
+  let d: { programme?: string; version?: number; cours?: Record<string, unknown>; noms?: Record<string, unknown> };
   try {
-    r = await fetch(`${url}?c=${encodeURIComponent(morceaux.join('~'))}`, { cache: 'no-store' });
-  } catch {
-    throw new Error(
-      'Programme Google injoignable : vérifiez votre connexion, et qu’il est déployé avec « Qui a accès : Tout le monde ».',
-    );
-  }
-  const texte = await r.text();
-  let d: { programme?: string; cours?: Record<string, unknown>; noms?: Record<string, unknown> };
-  try {
-    d = JSON.parse(texte);
-  } catch {
-    throw new Error(
-      /<html/i.test(texte.slice(0, 500))
-        ? 'Google demande de se connecter : redéployez le programme avec « Qui a accès : Tout le monde ».'
-        : 'Réponse illisible du programme Google.',
-    );
+    d = await lireParFetch(requete);
+  } catch (e1) {
+    // Certains navigateurs refusent cette lecture : on passe par une balise <script> (programme version 2).
+    try {
+      d = await lireParScript(requete);
+    } catch (e2) {
+      throw new Error(`${(e2 as Error).message} (détail : ${(e1 as Error).message})`);
+    }
   }
   if (d.programme !== 'ma-bourse') throw new Error('Cette adresse ne répond pas comme le programme Ma Bourse.');
   const cours: Record<string, number> = {};
@@ -105,4 +104,56 @@ export async function coursDuProgramme(lien: string, codes: string[]): Promise<R
   const noms: Record<string, string> = {};
   for (const [k, v] of Object.entries(d.noms ?? {})) if (typeof v === 'string' && v) noms[k] = v;
   return { cours, noms, demandes, refuses };
+}
+
+async function lireParFetch(requete: string) {
+  const r = await fetch(requete);
+  const texte = await r.text();
+  try {
+    return JSON.parse(texte);
+  } catch {
+    throw new Error(/<html/i.test(texte.slice(0, 500)) ? 'Google demande de se connecter' : 'réponse illisible');
+  }
+}
+
+let compteurRappel = 0;
+function lireParScript(requete: string): Promise<{ programme?: string }> {
+  return new Promise((resolve, reject) => {
+    const nom = `maBourseCours${Date.now()}_${compteurRappel++}`;
+    const w = window as unknown as Record<string, unknown>;
+    const balise = document.createElement('script');
+    let fini = false;
+    const finir = () => {
+      fini = true;
+      delete w[nom];
+      balise.remove();
+      clearTimeout(minuterie);
+    };
+    w[nom] = (donnees: { programme?: string }) => {
+      finir();
+      resolve(donnees);
+    };
+    const minuterie = setTimeout(() => {
+      if (fini) return;
+      finir();
+      reject(new Error('Programme Google : pas de réponse au bout de 40 secondes.'));
+    }, 40000);
+    balise.onerror = () => {
+      if (fini) return;
+      finir();
+      reject(new Error('Programme Google injoignable : vérifiez votre connexion.'));
+    };
+    balise.onload = () =>
+      setTimeout(() => {
+        if (fini) return;
+        finir();
+        reject(
+          new Error(
+            'Le programme Google répond, mais il faut installer sa nouvelle version (le recopier dans Apps Script, puis Déployer → Gérer les déploiements → crayon → Nouvelle version).',
+          ),
+        );
+      }, 0);
+    balise.src = `${requete}&rappel=${nom}`;
+    document.head.appendChild(balise);
+  });
 }

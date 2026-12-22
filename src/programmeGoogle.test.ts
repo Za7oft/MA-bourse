@@ -41,13 +41,16 @@ describe('programme Google', () => {
       },
       LockService: { getScriptLock: () => ({ waitLock: () => undefined, releaseLock: () => undefined }) },
       Utilities: { sleep: () => undefined },
-      ContentService: { createTextOutput: (t: string) => ({ setMimeType: () => t }), MimeType: { JSON: 'json' } },
+      ContentService: {
+        createTextOutput: (t: string) => ({ setMimeType: () => t }),
+        MimeType: { JSON: 'json', JAVASCRIPT: 'js' },
+      },
     };
     const doGet = new Function(...Object.keys(google), TEXTE_PROGRAMME + '\nreturn doGet;')(...Object.values(google));
     const sortie = JSON.parse(doGet({ parameter: { c: 'AI.PA=EPA:AI~X.PA=EPA:X~bad"=1' } }));
     expect(sortie).toEqual({
       programme: 'ma-bourse',
-      version: 1,
+      version: 2,
       cours: { 'AI.PA': 182.5 },
       noms: { 'AI.PA': 'Air Liquide' },
     });
@@ -55,5 +58,9 @@ describe('programme Google', () => {
       ['=GOOGLEFINANCE("EPA:AI")', '=GOOGLEFINANCE("EPA:AI","name")'],
       ['=GOOGLEFINANCE("EPA:X")', '=GOOGLEFINANCE("EPA:X","name")'],
     ]);
+    expect(doGet({ parameter: { c: 'AI.PA=EPA:AI', rappel: 'maBourse1' } })).toMatch(
+      /^maBourse1\(\{"programme":"ma-bourse"/,
+    );
+    expect(doGet({ parameter: { c: 'AI.PA=EPA:AI', rappel: 'alert(1)//' } })).toMatch(/^\{/);
   });
 });
