@@ -8,6 +8,7 @@ import { detailPosition, prixPourPru, type DetailPosition, type LigneAchat, type
 import { dollars, euros, nombre, pourcent, prixEuros, signe, texteTaux } from '../format';
 import { ChoixLignes, dateLigne } from './ChoixLignes';
 import { Simulateur, type LignePlan } from './Simulateur';
+import { dividendeParAction } from '../simulateur';
 import type { Parametres } from '../frais';
 
 interface Props {
@@ -171,6 +172,7 @@ export function Positions({
                       onDevise={(dv) => onDevise(p.ticker, dv)}
                       info={infosCours[p.ticker]}
                       taux={tauxActuel}
+                      rendement={rendementDividende(transactions, p.compteId, p.ticker)}
                       onSupprimer={() => {
                         const n = transactions.filter((t) => t.compteId === p.compteId && t.ticker === p.ticker).length;
                         if (
@@ -266,9 +268,11 @@ function ResumeAction({
   onDevise,
   info,
   taux,
+  rendement,
   onSupprimer,
 }: {
   taux?: TauxDate | null;
+  rendement?: { annee: string; brut: number; net: number } | null;
   onSupprimer: () => void;
   p: Position;
   d: DetailPosition;
@@ -374,6 +378,15 @@ function ResumeAction({
         {p.dividendes !== 0 && (
           <span>
             <em>Dividendes</em> {euros(p.dividendes)}
+          </span>
+        )}
+        {rendement && p.quantite > 0 && p.pru > 0 && (
+          <span title="Dividendes par action de l’année ÷ prix d’achat (PRU) ou ÷ cours du jour. Le net est ce que vous avez réellement touché.">
+            <em>Rendement {rendement.annee}</em> sur prix d’achat {taux1(rendement.brut / p.pru)} brut,{' '}
+            {taux1(rendement.net / p.pru)} net
+            {p.coursActuel
+              ? ` · au cours ${taux1(rendement.brut / p.coursActuel)} brut, ${taux1(rendement.net / p.coursActuel)} net`
+              : ''}
           </span>
         )}
       </div>
@@ -631,3 +644,16 @@ function RetrouverPrix({
     </div>
   );
 }
+
+/** Dividendes par action de l'année en cours (ou de l'année passée s'il n'y en a pas encore). */
+function rendementDividende(transactions: Transaction[], compteId: string, ticker: string) {
+  const annee = String(new Date().getFullYear());
+  for (const a of [annee, String(Number(annee) - 1)]) {
+    const d = dividendeParAction(transactions, compteId, ticker, a);
+    if (d.brut > 0) return { annee: a, ...d };
+  }
+  return null;
+}
+
+const taux1 = (x: number) =>
+  `${(x * 100).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
