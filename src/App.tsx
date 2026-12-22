@@ -15,7 +15,7 @@ import {
 import { estOperationTitre, type Compte, type Devise, type Position, type Transaction } from './types';
 import { tauxDuJourDe, useTauxActuel } from './taux';
 import { recupererCours, type CoursRecu } from './coursAuto';
-import { coursDeLaFeuille } from './coursGoogle';
+import { coursDeLaFeuille, formuleGoogle, separateurGoogle } from './coursGoogle';
 import { Resume } from './components/Resume';
 import { Positions } from './components/Positions';
 import { Repartition } from './components/Repartition';
@@ -194,6 +194,24 @@ export default function App() {
   const codesSuivis = [...new Set(positions.filter((p) => p.quantite > 0).map((p) => p.ticker))];
   // Tous les codes déjà utilisés (pour la formule Google, qui sert aussi aux actions vendues puis rachetées).
   const tousLesCodes = [...new Set(donnees.transactions.filter(estOperationTitre).map((t) => t.ticker))];
+  // Actions détenues absentes de la feuille Google : bandeau « mettez à jour votre feuille ».
+  const [manquantsFeuille, setManquantsFeuille] = useState<string[]>([]);
+  const [noteFeuille, setNoteFeuille] = useState<string | null>(null);
+  const copierEtOuvrirFeuille = async () => {
+    const { formule } = formuleGoogle(tousLesCodes, separateurGoogle());
+    let copiee = true;
+    try {
+      await navigator.clipboard.writeText(formule);
+    } catch {
+      copiee = false;
+    }
+    setNoteFeuille(
+      copiee
+        ? 'Formule copiée. Dans votre feuille : touchez la case A1, effacez-la, collez, validez. Puis revenez ici et touchez « C’est collé ».'
+        : 'Copie impossible ici : ouvrez « Cours automatiques » et utilisez « Copier la formule ».',
+    );
+    if (copiee && feuilleGoogle) window.open(feuilleGoogle, '_blank', 'noopener');
+  };
   const majCoursAuto = async () => {
     if (!coursActifs || codesSuivis.length === 0) return;
     setEtatCours({ enCours: true, message: null, erreurs: {} });
@@ -219,6 +237,7 @@ export default function App() {
               : minutes > 30
                 ? ` Attention : la feuille Google n’a pas été recalculée depuis ${minutes >= 120 ? `${Math.round(minutes / 60)} h` : `${minutes} min`} (voir Cours automatiques).`
                 : '';
+          setManquantsFeuille(codesSuivis.filter((c) => !g.presents.includes(c.toUpperCase())));
           for (const code of codesSuivis) {
             const prix = g.cours[code.toUpperCase()];
             if (prix != null) recus[code] = { prix, devise: deviseDe(code), heure: maintenant, place: 'Google', nom: '' };
@@ -367,6 +386,23 @@ export default function App() {
         <div className="rappel" role="status">
           <span>Vos derniers changements ne sont pas sauvegardés depuis plus de {JOURS_AVANT_RAPPEL} jours.</span>
           <button className="principal" onClick={sauvegarder}>Sauvegarder maintenant</button>
+        </div>
+      )}
+
+      {feuilleGoogle && manquantsFeuille.length > 0 && (
+        <div className="rappel" role="status">
+          <span>
+            Nouvelle action ({manquantsFeuille.join(', ')}) : mettez à jour votre feuille Google pour avoir son cours.
+            {noteFeuille && <span className="sous"> {noteFeuille}</span>}
+          </span>
+          <button className="principal" onClick={() => void copierEtOuvrirFeuille()}>
+            Copier la formule et ouvrir ma feuille
+          </button>
+          {noteFeuille && (
+            <button onClick={() => void majCoursAuto()} disabled={etatCours.enCours}>
+              C’est collé
+            </button>
+          )}
         </div>
       )}
 
