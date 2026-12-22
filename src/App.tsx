@@ -421,6 +421,21 @@ export default function App() {
           <button className="principal" onClick={() => void copierEtOuvrirFeuille()}>
             Copier la formule et ouvrir ma feuille
           </button>
+          {typeof navigator.share === 'function' && (
+            <button
+              onClick={() =>
+                navigator
+                  .share({
+                    title: 'Formule Ma Bourse pour Google Sheets',
+                    text: `Ouvrir la feuille Google sur l'ordinateur, cliquer sur la case A1, coller ce qui suit et appuyer sur Entrée :\n\n${formuleGoogle(tousLesCodes, separateurGoogle()).formule}`,
+                  })
+                  .then(() => setNoteFeuille('Formule envoyée. Collez-la dans la case A1 depuis l’ordinateur, puis touchez « C’est collé ».'))
+                  .catch(() => undefined)
+              }
+            >
+              Envoyer la formule (pour l’ordinateur)
+            </button>
+          )}
           {noteFeuille && (
             <button onClick={() => void majCoursAuto()} disabled={etatCours.enCours}>
               C’est collé
