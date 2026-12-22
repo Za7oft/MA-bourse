@@ -51,13 +51,6 @@ export function CoursAutomatiques({
       </p>
       {ouvert && (
         <div className="cours-auto">
-          <ReglageProgramme
-            programmeGoogle={programmeGoogle}
-            onProgramme={onProgramme}
-            onMajCours={onMajCours}
-            feuilleGoogle={feuilleGoogle}
-            codes={codes}
-          />
           <ReglageGoogle
             feuilleGoogle={feuilleGoogle}
             formule={formule}
@@ -66,6 +59,16 @@ export function CoursAutomatiques({
             onMajCours={onMajCours}
             codes={codes}
           />
+          <details open={!!programmeGoogle}>
+            <summary>Autre méthode : programme Google (ne marche pas sur tous les téléphones)</summary>
+            <ReglageProgramme
+              programmeGoogle={programmeGoogle}
+              onProgramme={onProgramme}
+              onMajCours={onMajCours}
+              feuilleGoogle={feuilleGoogle}
+              codes={codes}
+            />
+          </details>
           <details>
             <summary>Autre méthode : relais Yahoo (peu fiable)</summary>
             <ReglageRelais relais={relais} onChange={onChange} />
@@ -233,9 +236,10 @@ function ReglageGoogle({
       </div>
       {test && <p className={test.ok ? 'note' : 'erreur'}>{test.message}</p>}
       <p className="sous">
-        Quand vous achetez une nouvelle action, revenez ici : « Copier la formule », puis recollez-la dans la case A1.
-        Les cours de Google ont jusqu’à 20 minutes de retard. Toute personne qui aurait le lien verrait la liste de vos
-        codes d’actions, rien d’autre.
+        Nouvelle action : sur le téléphone, ouvrez la feuille et tapez son code (écrit comme dans l’application, par
+        exemple AI.PA) dans la colonne A, à partir de la case A3, une case par code. Ou, depuis l’ordinateur : « Copier
+        la formule », puis recollez-la dans la case A1. Les cours de Google ont jusqu’à 20 minutes de retard. Toute
+        personne qui aurait le lien verrait la liste de vos codes d’actions, rien d’autre.
       </p>
     </div>
   );
@@ -398,7 +402,7 @@ function ReglageProgramme({
 
   return (
     <div className="reglage-google">
-      <h3>Par un programme Google (le plus simple au téléphone)</h3>
+      <h3>Par un programme Google</h3>
       <p className="sous">
         Un petit programme, installé une seule fois depuis l’ordinateur dans votre feuille Google. Ensuite,
         l’application lui envoie les codes de vos actions et reçoit les cours : une nouvelle action est prise en compte

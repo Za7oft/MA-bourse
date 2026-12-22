@@ -232,7 +232,7 @@ export default function App() {
     }
     setNoteFeuille(
       copiee
-        ? 'Formule copiée. Dans votre feuille : touchez la case A1, effacez-la, collez, validez. Puis revenez ici et touchez « C’est collé ».'
+        ? 'Formule copiée. Dans votre feuille : touchez la case A1, effacez-la, collez, validez. Puis revenez ici et touchez « C’est fait ».'
         : 'Copie impossible ici : ouvrez « Cours automatiques » et utilisez « Copier la formule ».',
     );
     if (copiee && feuilleGoogle) window.open(feuilleGoogle, '_blank', 'noopener');
@@ -459,32 +459,48 @@ export default function App() {
       {feuilleGoogle && manquantsFeuille.length > 0 && !(programmeGoogle && etatCours.enCours) && (
         <div className="rappel" role="status">
           <span>
-            Nouvelle action ({manquantsFeuille.join(', ')}) : mettez à jour votre feuille Google pour avoir son cours.
+            Nouvelle action : <strong>{manquantsFeuille.join(', ')}</strong>. Pour avoir son cours, ouvrez votre feuille
+            Google et tapez ce code dans la <strong>colonne A</strong>, sur la première ligne libre à partir de la case
+            A3 (une case par code, écrit comme ici). Puis revenez et touchez « C’est fait ».
+            <span className="sous">
+              {' '}
+              (Cela marche une fois la nouvelle formule collée dans la case A1 depuis l’ordinateur.)
+            </span>
             {noteFeuille && <span className="sous"> {noteFeuille}</span>}
           </span>
-          <button className="principal" onClick={() => void copierEtOuvrirFeuille()}>
-            Copier la formule et ouvrir ma feuille
+          <button
+            className="principal"
+            onClick={() => {
+              window.open(feuilleGoogle, '_blank', 'noopener');
+              setNoteFeuille('Feuille ouverte : tapez le code, validez, revenez ici.');
+            }}
+          >
+            Ouvrir ma feuille
           </button>
-          {typeof navigator.share === 'function' && (
-            <button
-              onClick={() =>
-                navigator
-                  .share({
-                    title: 'Formule Ma Bourse pour Google Sheets',
-                    text: `Ouvrir la feuille Google sur l'ordinateur, cliquer sur la case A1, coller ce qui suit et appuyer sur Entrée :\n\n${formuleGoogle(tousLesCodes, separateurGoogle()).formule}`,
-                  })
-                  .then(() => setNoteFeuille('Formule envoyée. Collez-la dans la case A1 depuis l’ordinateur, puis touchez « C’est collé ».'))
-                  .catch(() => undefined)
-              }
-            >
-              Envoyer la formule (pour l’ordinateur)
-            </button>
-          )}
-          {noteFeuille && (
-            <button onClick={() => void majCoursAuto()} disabled={etatCours.enCours}>
-              C’est collé
-            </button>
-          )}
+          <button onClick={() => void majCoursAuto()} disabled={etatCours.enCours}>
+            {etatCours.enCours ? 'Lecture…' : 'C’est fait'}
+          </button>
+          <details className="sous">
+            <summary>Sur l’ordinateur : la formule complète</summary>
+            <button onClick={() => void copierEtOuvrirFeuille()}>Copier la formule et ouvrir ma feuille</button>{' '}
+            {typeof navigator.share === 'function' && (
+              <button
+                onClick={() =>
+                  navigator
+                    .share({
+                      title: 'Formule Ma Bourse pour Google Sheets',
+                      text: `Ouvrir la feuille Google sur l'ordinateur, cliquer sur la case A1, coller ce qui suit et appuyer sur Entrée :\n\n${formuleGoogle(tousLesCodes, separateurGoogle()).formule}`,
+                    })
+                    .then(() =>
+                      setNoteFeuille('Formule envoyée. Collez-la dans la case A1 depuis l’ordinateur, puis touchez « C’est fait ».'),
+                    )
+                    .catch(() => undefined)
+                }
+              >
+                Envoyer la formule (pour l’ordinateur)
+              </button>
+            )}
+          </details>
         </div>
       )}
 

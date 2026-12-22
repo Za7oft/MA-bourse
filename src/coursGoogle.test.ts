@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adresseLecture, codeGoogle, formuleGoogle, lireCase } from './coursGoogle';
+import { adresseLecture, codeGoogle, formuleGoogle, lireCase, partieColonne } from './coursGoogle';
 
 describe('cours par Google Sheets', () => {
   it('traduit les codes pour Google', () => {
@@ -13,8 +13,14 @@ describe('cours par Google Sheets', () => {
   it('fabrique une formule sans virgule ni point-virgule', () => {
     const { formule, refuses } = formuleGoogle(['AI.PA', 'AAPL', 'AI.PA', 'FR0000120073'], ';');
     expect(formule).toBe(
-      '="v2"&"~@MAJ="&TEXT(NOW();"dd/mm/yyyy hh:mm")&"~AAPL="&IFERROR(GOOGLEFINANCE("AAPL"))&"="&IFERROR(GOOGLEFINANCE("AAPL";"name"))&"~AI.PA="&IFERROR(GOOGLEFINANCE("EPA:AI"))&"="&IFERROR(GOOGLEFINANCE("EPA:AI";"name"))',
+      '="v2"&"~@MAJ="&TEXT(NOW();"dd/mm/yyyy hh:mm")&"~AAPL="&IFERROR(GOOGLEFINANCE("AAPL"))&"="&IFERROR(GOOGLEFINANCE("AAPL";"name"))&"~AI.PA="&IFERROR(GOOGLEFINANCE("EPA:AI"))&"="&IFERROR(GOOGLEFINANCE("EPA:AI";"name"))&' +
+        partieColonne(';'),
     );
+    // Codes tapés à la main dans la colonne A, à partir de A3.
+    expect(partieColonne(';')).toContain('MAP(A3:A200;LAMBDA(c;LET(code;UPPER(TRIM(c))');
+    expect(partieColonne(';')).toContain('REGEXEXTRACT(code;"\\.([A-Z]+)$")');
+    expect(partieColonne(';')).toContain('SWITCH(suffixe;"PA";"EPA";"DE";"ETR"');
+    expect(partieColonne(',')).not.toContain(';');
     expect(formuleGoogle(['AAPL'], ',').formule).toContain('GOOGLEFINANCE("AAPL","name")');
     expect(refuses).toEqual(['FR0000120073']);
   });

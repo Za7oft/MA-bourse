@@ -60,7 +60,28 @@ export function formuleGoogle(codes: string[], sep: ';' | ',' = ';'): { formule:
   }
   // « @MAJ » : heure du dernier calcul de la feuille, pour savoir si les cours sont à jour.
   const maj = `"~@MAJ="&TEXT(NOW()${sep}"dd/mm/yyyy hh:mm")`;
-  return { formule: morceaux.length ? `="v2"&${maj}&${morceaux.join('&')}` : '', refuses };
+  return { formule: morceaux.length ? `="v2"&${maj}&${morceaux.join('&')}&${partieColonne(sep)}` : '', refuses };
+}
+
+/** Première case de la colonne A où l'utilisatrice peut taper à la main les codes de nouvelles actions. */
+export const CASE_NOUVEAUX_CODES = 'A3';
+
+/**
+ * Partie de la formule qui lit les codes tapés dans la colonne A (à partir de A3), écrits comme dans l'application
+ * (MC.PA, SAP.DE, AAPL) : utile sur le téléphone, où taper quelques lettres est possible mais pas coller.
+ */
+export function partieColonne(sep: ';' | ',' = ';'): string {
+  const s = sep;
+  const places = Object.entries(PLACES_GOOGLE)
+    .map(([suffixe, place]) => `"${suffixe}"${s}"${place}"`)
+    .join(s);
+  return (
+    `TEXTJOIN(""${s}1${s}MAP(A3:A200${s}LAMBDA(c${s}LET(code${s}UPPER(TRIM(c))${s}` +
+    `suffixe${s}IFERROR(REGEXEXTRACT(code${s}"\\.([A-Z]+)$")${s}"")${s}` +
+    `base${s}REGEXREPLACE(code${s}"\\.[A-Z]+$"${s}"")${s}` +
+    `gcode${s}IF(suffixe=""${s}base${s}SWITCH(suffixe${s}${places}${s}"?")&":"&base)${s}` +
+    `IF(code=""${s}""${s}"~"&code&"="&IFERROR(GOOGLEFINANCE(gcode))&"="&IFERROR(GOOGLEFINANCE(gcode${s}"name")))))))`
+  );
 }
 
 /** Lien de la feuille (tel que copié dans Google Sheets) → adresse de lecture de la case A1. */
