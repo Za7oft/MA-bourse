@@ -218,7 +218,9 @@ export default function App() {
     return tauxActuel?.taux ? c / tauxActuel.taux : null;
   };
   // Actions détenues absentes de la feuille Google : bandeau « mettez à jour votre feuille ».
-  const [manquantsFeuille, setManquantsFeuille] = useState<string[]>([]);
+  // Codes lus dans la feuille à la dernière lecture : une action ajoutée ensuite fait apparaître le bandeau aussitôt.
+  const [presentsFeuille, setPresentsFeuille] = useState<string[] | null>(null);
+  const manquantsFeuille = presentsFeuille ? codesSuivis.filter((c) => !presentsFeuille.includes(c.toUpperCase())) : [];
   const [noteFeuille, setNoteFeuille] = useState<string | null>(null);
   const copierEtOuvrirFeuille = async () => {
     const { formule } = formuleGoogle(tousLesCodes, separateurGoogle());
@@ -260,7 +262,7 @@ export default function App() {
               : minutes > 30
                 ? ` Attention : la feuille Google n’a pas été recalculée depuis ${minutes >= 120 ? `${Math.round(minutes / 60)} h` : `${minutes} min`} (voir Cours automatiques).`
                 : '';
-          setManquantsFeuille(codesSuivis.filter((c) => !g.presents.includes(c.toUpperCase())));
+          setPresentsFeuille(g.presents);
           for (const code of codesSuivis) {
             const prix = g.cours[code.toUpperCase()];
             if (prix != null) recus[code] = { prix, devise: deviseDe(code), heure: maintenant, place: 'Google', nom: '' };
