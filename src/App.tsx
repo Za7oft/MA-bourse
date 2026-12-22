@@ -193,10 +193,8 @@ export default function App() {
     erreurs: {},
   });
   const ordres = donnees.ordres ?? [];
-  // Actions détenues et actions des ordres en cours : leurs cours sont suivis.
-  const codesSuivis = [
-    ...new Set([...positions.filter((p) => p.quantite > 0).map((p) => p.ticker), ...ordres.map((o) => o.ticker)]),
-  ];
+  // Toutes les actions déjà eues (même vendues : on peut y revenir) et celles des ordres en cours : leurs cours sont suivis.
+  const codesSuivis = [...new Set([...positions.map((p) => p.ticker), ...ordres.map((o) => o.ticker)])];
   // Tous les codes déjà utilisés (pour la formule Google, qui sert aussi aux actions vendues puis rachetées).
   const tousLesCodes = [
     ...new Set([...donnees.transactions.filter(estOperationTitre).map((t) => t.ticker), ...ordres.map((o) => o.ticker)]),

@@ -178,6 +178,14 @@ export function Positions({
                       taux={tauxActuel}
                       rendement={rendementDividende(transactions, p.compteId, p.ticker)}
                       ordres={ordres?.filter((o) => o.compteId === p.compteId && o.ticker === p.ticker)}
+                      derniereVente={
+                        p.quantite > 0
+                          ? undefined
+                          : transactions
+                              .filter((t) => t.type === 'vente' && t.compteId === p.compteId && t.ticker === p.ticker)
+                              .sort((a, b) => a.date.localeCompare(b.date))
+                              .at(-1)
+                      }
                       onSupprimer={() => {
                         const n = transactions.filter((t) => t.compteId === p.compteId && t.ticker === p.ticker).length;
                         if (
@@ -275,8 +283,10 @@ function ResumeAction({
   taux,
   rendement,
   ordres,
+  derniereVente,
   onSupprimer,
 }: {
+  derniereVente?: Transaction;
   ordres?: Transaction[];
   taux?: TauxDate | null;
   rendement?: { annee: string; brut: number; net: number } | null;
@@ -388,6 +398,12 @@ function ResumeAction({
         {p.dividendes !== 0 && (
           <span>
             <em>Dividendes</em> {euros(p.dividendes)}
+          </span>
+        )}
+        {derniereVente && p.coursActuel != null && derniereVente.prix > 0 && (
+          <span className={signe(p.coursActuel - derniereVente.prix)}>
+            <em>Depuis votre dernière vente</em> ({derniereVente.date.split('-').reverse().join('/')} à{' '}
+            {prixEuros(derniereVente.prix)}) {pourcent(p.coursActuel / derniereVente.prix - 1)}
           </span>
         )}
         {rendement && p.quantite > 0 && p.pru > 0 && (
