@@ -75,12 +75,13 @@ export function partieColonne(sep: ';' | ',' = ';'): string {
   const places = Object.entries(PLACES_GOOGLE)
     .map(([suffixe, place]) => `"${suffixe}"${s}"${place}"`)
     .join(s);
+  // Noms choisis pour ne pas ressembler à des fonctions en français (TRIM = TRI.M, CODE, BASE existent).
   return (
-    `TEXTJOIN(""${s}1${s}MAP(A3:A200${s}LAMBDA(c${s}LET(code${s}UPPER(TRIM(c))${s}` +
-    `suffixe${s}IFERROR(REGEXEXTRACT(code${s}"\\.([A-Z]+)$")${s}"")${s}` +
-    `base${s}REGEXREPLACE(code${s}"\\.[A-Z]+$"${s}"")${s}` +
-    `gcode${s}IF(suffixe=""${s}base${s}SWITCH(suffixe${s}${places}${s}"?")&":"&base)${s}` +
-    `IF(code=""${s}""${s}"~"&code&"="&IFERROR(GOOGLEFINANCE(gcode))&"="&IFERROR(GOOGLEFINANCE(gcode${s}"name")))))))`
+    `TEXTJOIN(""${s}1${s}MAP(A3:A200${s}LAMBDA(x${s}LET(leCode${s}UPPER(REGEXREPLACE(x&""${s}"\\s"${s}""))${s}` +
+    `leSuffixe${s}IFERROR(REGEXEXTRACT(leCode${s}"\\.([A-Z]+)$")${s}"")${s}` +
+    `laRacine${s}REGEXREPLACE(leCode${s}"\\.[A-Z]+$"${s}"")${s}` +
+    `leCodeG${s}IF(leSuffixe=""${s}laRacine${s}SWITCH(leSuffixe${s}${places}${s}"?")&":"&laRacine)${s}` +
+    `IF(leCode=""${s}""${s}"~"&leCode&"="&IFERROR(GOOGLEFINANCE(leCodeG))&"="&IFERROR(GOOGLEFINANCE(leCodeG${s}"name")))))))`
   );
 }
 

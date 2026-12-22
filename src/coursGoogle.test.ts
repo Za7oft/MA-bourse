@@ -17,9 +17,10 @@ describe('cours par Google Sheets', () => {
         partieColonne(';'),
     );
     // Codes tapés à la main dans la colonne A, à partir de A3.
-    expect(partieColonne(';')).toContain('MAP(A3:A200;LAMBDA(c;LET(code;UPPER(TRIM(c))');
-    expect(partieColonne(';')).toContain('REGEXEXTRACT(code;"\\.([A-Z]+)$")');
-    expect(partieColonne(';')).toContain('SWITCH(suffixe;"PA";"EPA";"DE";"ETR"');
+    expect(partieColonne(';')).toContain('MAP(A3:A200;LAMBDA(x;LET(leCode;UPPER(REGEXREPLACE(x&"";"\\s";""))');
+    expect(partieColonne(';')).not.toMatch(/TRIM|\bcode;|\bbase;/);
+    expect(partieColonne(';')).toContain('REGEXEXTRACT(leCode;"\\.([A-Z]+)$")');
+    expect(partieColonne(';')).toContain('SWITCH(leSuffixe;"PA";"EPA";"DE";"ETR"');
     expect(partieColonne(',')).not.toContain(';');
     expect(formuleGoogle(['AAPL'], ',').formule).toContain('GOOGLEFINANCE("AAPL","name")');
     expect(refuses).toEqual(['FR0000120073']);
@@ -48,7 +49,9 @@ describe('cours par Google Sheets', () => {
   });
 
   it('comprend les liens de partage et de publication', () => {
-    expect(adresseLecture('https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789/edit?usp=sharing')).toBe(
+    expect(
+      adresseLecture('https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789/edit?usp=sharing'),
+    ).toBe(
       'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789/gviz/tq?tqx=out:csv&headers=0&range=A1',
     );
     expect(adresseLecture('https://docs.google.com/spreadsheets/d/e/2PACX-1vAbc/pubhtml')).toBe(
