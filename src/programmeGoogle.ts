@@ -141,7 +141,11 @@ function lireParScript(requete: string): Promise<{ programme?: string }> {
     balise.onerror = () => {
       if (fini) return;
       finir();
-      reject(new Error('Programme Google injoignable : vérifiez votre connexion.'));
+      reject(
+        new Error(
+          'Programme Google pas lisible : installez sa nouvelle version (« Copier le programme », le recoller dans Apps Script, Enregistrer, puis Déployer → Gérer les déploiements → crayon → Nouvelle version → Déployer). Si c’est déjà fait : vérifiez votre connexion.',
+        ),
+      );
     };
     balise.onload = () =>
       setTimeout(() => {
