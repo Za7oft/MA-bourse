@@ -45,6 +45,7 @@ type Ligne =
   | { sorte: 'incomplete'; t: Transaction };
 
 const NB_COLONNES = 7;
+const CLE_LIGNES = 'ma-bourse:lignes-ouvertes';
 
 /**
  * Positions : pour chaque action, une ligne de résumé puis toutes ses lignes d'achat et de vente,
@@ -78,6 +79,23 @@ export function Positions({
   const [triChoisi, setTri] = useState<TriPositions | null>(null);
   const tri = triChoisi ?? 'nom';
   const [enChoix, setEnChoix] = useState<string | null>(null);
+  // Lignes d'achat et de vente dépliées, action par action (choix gardé sur l'appareil).
+  const [ouvertes, setOuvertes] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(CLE_LIGNES) ?? '{}') as Record<string, boolean>;
+    } catch {
+      return {};
+    }
+  });
+  const basculer = (cle: string, ouvert: boolean) => {
+    const n = { ...ouvertes, [cle]: !ouvert };
+    setOuvertes(n);
+    try {
+      localStorage.setItem(CLE_LIGNES, JSON.stringify(n));
+    } catch {
+      /* stockage plein : le choix ne sera simplement pas gardé */
+    }
+  };
 
   const groupes = positions.map((p) => {
     const d = detailPosition(transactions, p.compteId, p.ticker);
@@ -163,86 +181,119 @@ export function Positions({
             </tr>
           </thead>
           <tbody>
-            {visibles.map(({ p, d, lignes }) => (
-              <Fragment key={`${p.compteId}|${p.ticker}`}>
-                <tr className="ligne-action">
-                  <td colSpan={NB_COLONNES}>
-                    <ResumeAction
-                      p={p}
-                      d={d}
-                      compte={compte(p.compteId)}
-                      afficherCompte={afficherCompte}
-                      onCours={(c) => onCours(p.ticker, c)}
-                      onDevise={(dv) => onDevise(p.ticker, dv)}
-                      info={infosCours[p.ticker]}
-                      taux={tauxActuel}
-                      rendement={rendementDividende(transactions, p.compteId, p.ticker)}
-                      ordres={ordres?.filter((o) => o.compteId === p.compteId && o.ticker === p.ticker)}
-                      derniereVente={
-                        p.quantite > 0
-                          ? undefined
-                          : transactions
-                              .filter((t) => t.type === 'vente' && t.compteId === p.compteId && t.ticker === p.ticker)
-                              .sort((a, b) => a.date.localeCompare(b.date))
-                              .at(-1)
-                      }
-                      onSupprimer={() => {
-                        const n = transactions.filter((t) => t.compteId === p.compteId && t.ticker === p.ticker).length;
-                        if (
-                          confirm(
-                            `Supprimer ${p.ticker}${p.nom ? ` (${p.nom})` : ''} et ses ${n} ligne${n > 1 ? 's' : ''} (achats, ventes, dividendes) ? Pensez à sauvegarder avant.`,
-                          )
-                        )
-                          onSupprimerValeur(p.compteId, p.ticker);
-                      }}
-                    />
-                    {p.quantite > 0 && d.achats.length > 0 && (
-                      <RetrouverPrix p={p} d={d} transactions={transactions} onModifier={onModifier} />
-                    )}
-                    {p.quantite > 0 && (
-                      <Simulateur
+            {visibles.map(({ p, d, lignes }) => {
+              const cle = `${p.compteId}|${p.ticker}`;
+              const aCompleter = d.incompletes.length + d.ventes.filter((v) => v.aRevoir).length;
+              const sansChoix = d.ventes.filter((v) => v.parts.length === 0 && !v.aRevoir).length;
+              const ouvert = aCompleter > 0 || (ouvertes[cle] ?? false);
+              return (
+                <Fragment key={cle}>
+                  <tr className="ligne-action">
+                    <td colSpan={NB_COLONNES}>
+                      <ResumeAction
                         p={p}
+                        d={d}
                         compte={compte(p.compteId)}
-                        transactions={transactions}
-                        parametres={parametres}
-                        tmi={tmi}
-                        plan={plans?.[`${p.compteId}|${p.ticker}`]}
-                        onPlan={(l) => onPlan(`${p.compteId}|${p.ticker}`, l)}
-                        valeurPortefeuille={valeurPortefeuille}
+                        afficherCompte={afficherCompte}
+                        onCours={(c) => onCours(p.ticker, c)}
+                        onDevise={(dv) => onDevise(p.ticker, dv)}
+                        info={infosCours[p.ticker]}
+                        taux={tauxActuel}
+                        rendement={rendementDividende(transactions, p.compteId, p.ticker)}
+                        ordres={ordres?.filter((o) => o.compteId === p.compteId && o.ticker === p.ticker)}
+                        derniereVente={
+                          p.quantite > 0
+                            ? undefined
+                            : transactions
+                                .filter((t) => t.type === 'vente' && t.compteId === p.compteId && t.ticker === p.ticker)
+                                .sort((a, b) => a.date.localeCompare(b.date))
+                                .at(-1)
+                        }
+                        onSupprimer={() => {
+                          const n = transactions.filter(
+                            (t) => t.compteId === p.compteId && t.ticker === p.ticker,
+                          ).length;
+                          if (
+                            confirm(
+                              `Supprimer ${p.ticker}${p.nom ? ` (${p.nom})` : ''} et ses ${n} ligne${n > 1 ? 's' : ''} (achats, ventes, dividendes) ? Pensez à sauvegarder avant.`,
+                            )
+                          )
+                            onSupprimerValeur(p.compteId, p.ticker);
+                        }}
                       />
-                    )}
-                  </td>
-                </tr>
-                {lignes.map((l) => (
-                  <Fragment key={l.t.id}>
-                    <LigneOperation
-                      l={l}
-                      cours={p.coursActuel}
-                      usd={p.devise === 'USD'}
-                      coursDevise={p.coursDevise}
-                      choixOuvert={enChoix === l.t.id}
-                      onChoisir={() => setEnChoix(enChoix === l.t.id ? null : l.t.id)}
-                    />
-                    {l.sorte === 'vente' && enChoix === l.t.id && (
-                      <tr className="ligne-choix">
-                        <td colSpan={NB_COLONNES}>
-                          <ChoixLignes
-                            vente={l.v}
-                            achats={d.achats}
-                            onAnnuler={() => setEnChoix(null)}
-                            onEnregistrer={(affectations) => {
-                              const err = onModifier({ ...l.t, affectations });
-                              if (!err) setEnChoix(null);
-                              return err;
-                            }}
-                          />
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                ))}
-              </Fragment>
-            ))}
+                      {p.quantite > 0 && d.achats.length > 0 && (
+                        <RetrouverPrix p={p} d={d} transactions={transactions} onModifier={onModifier} />
+                      )}
+                      {p.quantite > 0 && (
+                        <Simulateur
+                          p={p}
+                          compte={compte(p.compteId)}
+                          transactions={transactions}
+                          parametres={parametres}
+                          tmi={tmi}
+                          plan={plans?.[`${p.compteId}|${p.ticker}`]}
+                          onPlan={(l) => onPlan(`${p.compteId}|${p.ticker}`, l)}
+                          valeurPortefeuille={valeurPortefeuille}
+                        />
+                      )}
+                    </td>
+                  </tr>
+                  {lignes.length > 0 && (
+                    <tr className="ligne-bascule">
+                      <td colSpan={NB_COLONNES}>
+                        <button
+                          className="bascule-lignes"
+                          aria-expanded={ouvert}
+                          disabled={aCompleter > 0}
+                          onClick={() => basculer(cle, ouvert)}
+                        >
+                          <span className="fleche" aria-hidden="true">
+                            {ouvert ? '▾' : '▸'}
+                          </span>{' '}
+                          Lignes d’achat et de vente ({lignes.length})
+                          {aCompleter > 0 && <strong> · {aCompleter} à compléter</strong>}
+                          {sansChoix > 0 && (
+                            <span className="sous">
+                              {' '}
+                              · {sansChoix} vente{sansChoix > 1 ? 's' : ''} sans ligne choisie
+                            </span>
+                          )}
+                        </button>
+                      </td>
+                    </tr>
+                  )}
+                  {ouvert &&
+                    lignes.map((l) => (
+                      <Fragment key={l.t.id}>
+                        <LigneOperation
+                          l={l}
+                          cours={p.coursActuel}
+                          usd={p.devise === 'USD'}
+                          coursDevise={p.coursDevise}
+                          choixOuvert={enChoix === l.t.id}
+                          onChoisir={() => setEnChoix(enChoix === l.t.id ? null : l.t.id)}
+                        />
+                        {l.sorte === 'vente' && enChoix === l.t.id && (
+                          <tr className="ligne-choix">
+                            <td colSpan={NB_COLONNES}>
+                              <ChoixLignes
+                                vente={l.v}
+                                achats={d.achats}
+                                onAnnuler={() => setEnChoix(null)}
+                                onEnregistrer={(affectations) => {
+                                  const err = onModifier({ ...l.t, affectations });
+                                  if (!err) setEnChoix(null);
+                                  return err;
+                                }}
+                              />
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    ))}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>
