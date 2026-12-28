@@ -183,8 +183,10 @@ export function Positions({
           <tbody>
             {visibles.map(({ p, d, lignes }) => {
               const cle = `${p.compteId}|${p.ticker}`;
-              const aCompleter = d.incompletes.length + d.ventes.filter((v) => v.aRevoir).length;
-              const sansChoix = d.ventes.filter((v) => v.parts.length === 0 && !v.aRevoir).length;
+              // Vente sans ligne d'achat choisie alors qu'il y a eu plusieurs lignes d'achat : à compléter aussi.
+              const sansChoix =
+                d.achats.length > 1 ? d.ventes.filter((v) => v.parts.length === 0 && !v.aRevoir).length : 0;
+              const aCompleter = d.incompletes.length + d.ventes.filter((v) => v.aRevoir).length + sansChoix;
               const ouvert = aCompleter > 0 || (ouvertes[cle] ?? false);
               return (
                 <Fragment key={cle}>
@@ -255,7 +257,7 @@ export function Positions({
                           {sansChoix > 0 && (
                             <span className="sous">
                               {' '}
-                              · {sansChoix} vente{sansChoix > 1 ? 's' : ''} sans ligne choisie
+                              (dont {sansChoix} vente{sansChoix > 1 ? 's' : ''} : choisir la ligne d’achat)
                             </span>
                           )}
                         </button>
