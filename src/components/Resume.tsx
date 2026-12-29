@@ -11,6 +11,7 @@ import {
   TAUX_PRELEVEMENTS_SOCIAUX,
 } from '../portfolio';
 import { euros, pourcent, signe } from '../format';
+import { texteVisite, type Mouvement } from '../visite';
 
 interface Tuile {
   label: string;
@@ -20,6 +21,8 @@ interface Tuile {
   lignes?: string[];
   /** Tuile sur toute la largeur (texte long). */
   large?: boolean;
+  /** Contenu ajouté en bas de la tuile. */
+  extra?: React.ReactNode;
 }
 
 export function Resume({
@@ -29,6 +32,7 @@ export function Resume({
   comptes,
   tmi,
   onTmi,
+  depuisVisite,
 }: {
   r: R;
   /** Actions des comptes affichés, avec leur cours. */
@@ -38,6 +42,8 @@ export function Resume({
   /** Tranche d'imposition, en %. */
   tmi: number;
   onTmi: (tmi: number) => void;
+  /** Ce qui a bougé depuis la visite précédente. */
+  depuisVisite?: { total: number; mouvements: Mouvement[]; date: string } | null;
 }) {
   // Montant des cessions (ventes), une tuile par année : brut, puis net et détail par compte.
   const cessions = calculerCessions(transactions);
@@ -233,6 +239,7 @@ export function Resume({
       valeur: euros(r.plusValueLatente),
       detail: pourcent(perfLatente),
       cls: signe(r.plusValueLatente),
+      extra: <DepuisVisite v={depuisVisite} />,
     },
     {
       label: 'Plus-value réalisée',
@@ -286,6 +293,7 @@ export function Resume({
             <div className={`tuile-label ${t.cls === 'rouge' || t.cls === 'violet' ? t.cls : ''}`}>{t.label}</div>
             <div className={`tuile-valeur ${t.cls ?? ''}`}>{t.valeur}</div>
             {t.detail && <div className={`tuile-detail ${t.cls ?? ''}`}>{t.detail}</div>}
+            {t.extra}
             {t.lignes?.map((l) => (
               <div className={`tuile-detail ${t.cls === 'rouge' || t.cls === 'violet' ? t.cls : ''}`} key={l}>
                 {l}
@@ -368,5 +376,41 @@ export function Resume({
         </p>
       )}
     </section>
+  );
+}
+
+/** Sous la plus-value latente : écart depuis la visite précédente et les actions qui l'expliquent le plus. */
+function DepuisVisite({ v }: { v?: { total: number; mouvements: Mouvement[]; date: string } | null }) {
+  if (!v) return null;
+  const principaux = v.mouvements.filter((m) => Math.abs(m.ecart) >= 1).slice(0, 3);
+  if (principaux.length === 0 && Math.abs(v.total) < 1) return null;
+  return (
+    <div className="depuis-visite">
+      <div>
+        Depuis votre visite ({texteVisite(v.date)}) :{' '}
+        <strong className={signe(v.total)}>
+          {v.total > 0 ? '+' : ''}
+          {euros(v.total)}
+        </strong>
+      </div>
+      {principaux.map((m) => (
+        <div key={m.cle} className="visite-action">
+          {m.nom || m.ticker}{' '}
+          <span className={signe(m.ecart)}>
+            {m.ecart > 0 ? '+' : ''}
+            {euros(m.ecart)}
+          </span>
+          <span className="sous">
+            {m.etat === 'vendue'
+              ? ' (vendue depuis)'
+              : m.etat === 'nouvelle'
+                ? ' (achetée depuis)'
+                : m.coursPct != null
+                  ? ` (cours ${pourcent(m.coursPct)})`
+                  : ''}
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }

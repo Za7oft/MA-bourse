@@ -29,6 +29,7 @@ import { CoursAutomatiques } from './components/CoursAutomatiques';
 import { calculerFrais, parametresVides, placeDuCode, TAUX_TTF_DEFAUT, tarifPour } from './frais';
 import { ACompleter } from './components/ACompleter';
 import { Ordres } from './components/Ordres';
+import { CLE_PHOTO, depuisPhoto, photographier, type Photo } from './visite';
 
 const TOUS = 'tous';
 
@@ -102,6 +103,43 @@ export default function App() {
     ? donnees.transactions
     : donnees.transactions.filter((t) => t.compteId === compteChoisi.id);
   const resume = useMemo(() => calculerResume(positionsVues, transactionsVues), [positionsVues, transactionsVues]);
+
+  // Dernière visite : photo des plus-values latentes prise à la visite précédente, pour voir ce qui a bougé.
+  const [photoAvant, setPhotoAvant] = useState<Photo | null>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(CLE_PHOTO) ?? 'null') as Photo | null;
+    } catch {
+      return null;
+    }
+  });
+  const photoActuelle = useRef<Photo | null>(null);
+  useEffect(() => {
+    const photo = photographier(positions);
+    if (Object.keys(photo.actions).length === 0) return;
+    photoActuelle.current = photo;
+    try {
+      localStorage.setItem(CLE_PHOTO, JSON.stringify(photo));
+    } catch {
+      /* stockage plein : pas de comparaison la prochaine fois */
+    }
+  }, [positions]);
+  // Retour dans l'application après plus de 30 minutes : c'est une nouvelle visite.
+  useEffect(() => {
+    let parti = 0;
+    const changement = () => {
+      if (document.visibilityState === 'hidden') parti = Date.now();
+      else if (parti && Date.now() - parti > 30 * 60 * 1000 && photoActuelle.current) setPhotoAvant(photoActuelle.current);
+    };
+    document.addEventListener('visibilitychange', changement);
+    return () => document.removeEventListener('visibilitychange', changement);
+  }, []);
+  const depuisVisite = useMemo(
+    () =>
+      photoAvant
+        ? depuisPhoto(photoAvant, positionsVues, vueTous ? comptes.map((c) => c.id) : [compteChoisi.id])
+        : null,
+    [photoAvant, positionsVues, vueTous, comptes, compteChoisi],
+  );
 
   // Codes déjà utilisés, pour les proposer dans le formulaire (avec la place et la taxe de leur dernier achat).
   const titresConnus = useMemo(() => {
@@ -497,6 +535,7 @@ export default function App() {
               transactions={transactionsVues}
               comptes={comptes}
               tmi={donnees.parametres?.tmi ?? 30}
+              depuisVisite={depuisVisite && photoAvant ? { ...depuisVisite, date: photoAvant.date } : null}
               onTmi={(tmi) =>
                 setDonnees((prec) => ({ ...prec, parametres: { ...(prec.parametres ?? parametresVides()), tmi } }))
               }
@@ -521,6 +560,7 @@ export default function App() {
               tmi={donnees.parametres?.tmi ?? 30}
               plans={donnees.plans}
               ordres={ordres}
+              depuisVisite={depuisVisite?.mouvements}
               onPlan={(cle, lignes) => setDonnees((prec) => ({ ...prec, plans: { ...prec.plans, [cle]: lignes } }))}
               onSupprimerValeur={(compteId, ticker) =>
                 setDonnees((prec) => ({

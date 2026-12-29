@@ -1294,3 +1294,13 @@ section > .titre-repliable {
   display: inline-block;
   width: 1em;
 }
+
+.depuis-visite {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--bord);
+  font-size: 0.85rem;
+}
+.depuis-visite .visite-action {
+  margin-left: 0.6em;
+}

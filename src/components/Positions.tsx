@@ -10,6 +10,7 @@ import { ChoixLignes, dateLigne } from './ChoixLignes';
 import { Simulateur, type LignePlan } from './Simulateur';
 import { dividendeParAction } from '../simulateur';
 import { texteOrdre } from './Ordres';
+import type { Mouvement } from '../visite';
 import type { Parametres } from '../frais';
 
 interface Props {
@@ -34,6 +35,8 @@ interface Props {
   onPlan: (cle: string, lignes: LignePlan[]) => void;
   /** Ordres en cours (rappel sur la carte de l'action). */
   ordres?: Transaction[];
+  /** Ce qui a bougé depuis la visite précédente. */
+  depuisVisite?: Mouvement[];
 }
 
 type TriPositions = 'tableau' | 'nom' | 'code' | 'valeur';
@@ -71,6 +74,7 @@ export function Positions({
   plans,
   onPlan,
   ordres,
+  depuisVisite,
 }: Props) {
   const valeurPortefeuille = positions.reduce((s, x) => s + (x.quantite > 0 ? (x.valeur ?? x.investi) : 0), 0);
   const compte = (id: string) => comptes.find((c) => c.id === id);
@@ -203,6 +207,7 @@ export function Positions({
                         taux={tauxActuel}
                         rendement={rendementDividende(transactions, p.compteId, p.ticker)}
                         ordres={ordres?.filter((o) => o.compteId === p.compteId && o.ticker === p.ticker)}
+                        mouvement={depuisVisite?.find((m) => m.cle === cle)}
                         derniereVente={
                           p.quantite > 0
                             ? undefined
@@ -338,7 +343,9 @@ function ResumeAction({
   ordres,
   derniereVente,
   onSupprimer,
+  mouvement,
 }: {
+  mouvement?: Mouvement;
   derniereVente?: Transaction;
   ordres?: Transaction[];
   taux?: TauxDate | null;
@@ -422,6 +429,13 @@ function ResumeAction({
         {p.quantite > 0 && p.plusValueLatente != null && (
           <span className={signe(p.plusValueLatente)}>
             <em>Latente</em> {euros(p.plusValueLatente)} ({pourcent(p.plusValueLatentePct)})
+          </span>
+        )}
+        {mouvement && mouvement.etat === 'gardee' && Math.abs(mouvement.ecart) >= 1 && (
+          <span className={`depuis-visite-action ${signe(mouvement.ecart)}`}>
+            <em>Depuis votre visite</em> {mouvement.ecart > 0 ? '+' : ''}
+            {euros(mouvement.ecart)}
+            {mouvement.coursPct != null && ` (cours ${pourcent(mouvement.coursPct)})`}
           </span>
         )}
         {usd && p.quantite > 0 && p.partAction != null && p.partDevise != null && (
