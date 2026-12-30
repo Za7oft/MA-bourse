@@ -363,6 +363,35 @@ export default function App() {
     if (feuilleGoogle || Date.now() - derniere > 15 * 60 * 1000) void majCoursAuto();
   });
 
+  // Pendant que l'application est ouverte : relire la feuille Google toutes les 2 minutes aux heures de Bourse,
+  // et dès le retour dans l'application (si la dernière lecture date de plus d'une minute).
+  const majCoursRef = useRef(majCoursAuto);
+  majCoursRef.current = majCoursAuto;
+  const enCoursRef = useRef(false);
+  enCoursRef.current = etatCours.enCours;
+  useEffect(() => {
+    if (!feuilleGoogle) return;
+    const ilYa = () => Date.now() - Number(localStorage.getItem('ma-bourse:cours-maj') ?? 0);
+    const relire = (delai: number) => {
+      if (document.visibilityState !== 'visible' || enCoursRef.current || ilYa() < delai) return;
+      void majCoursRef.current();
+    };
+    const minuterie = window.setInterval(() => {
+      const d = new Date();
+      const minutes = d.getHours() * 60 + d.getMinutes();
+      const bourseOuverte = d.getDay() >= 1 && d.getDay() <= 5 && minutes >= 9 * 60 && minutes <= 17 * 60 + 45;
+      if (bourseOuverte) relire(2 * 60 * 1000 - 5000);
+    }, 30 * 1000);
+    const retour = () => relire(60 * 1000);
+    document.addEventListener('visibilitychange', retour);
+    window.addEventListener('focus', retour);
+    return () => {
+      window.clearInterval(minuterie);
+      document.removeEventListener('visibilitychange', retour);
+      window.removeEventListener('focus', retour);
+    };
+  }, [feuilleGoogle]);
+
   const importer = async (f: File) => {
     try {
       let d = valider(JSON.parse(await f.text()));
