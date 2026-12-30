@@ -160,6 +160,16 @@ export function Resume({
       valeur: `${euros(gain.brut)} brut${pct(gain.pctBrut)}`,
       cls: 'rouge',
       large: true,
+      extra: (
+        <ImpotsCto
+          annee={annee}
+          tmi={tmi}
+          pv={[gain.impotPvFlat, gain.impotPvBareme]}
+          div={[gain.impotDivFlat, gain.impotDivBareme]}
+          dejaPreleve={gain.divDejaPreleve}
+          latent={latCto ? [latCto.impotFlat, latCto.impotBareme] : null}
+        />
+      ),
       lignes: [
         `Brut, avant impôts : plus-values ${euros(gain.plusValue)} (frais déduits) + dividendes ${euros(gain.dividendesBrut)} = ${euros(gain.brut)}${pct(gain.pctBrut)}`,
         `Net après impôts, barème (tranche ${tmi} %) : ${euros(gain.netBareme)}${pct(gain.pctBareme)}`,
@@ -203,7 +213,7 @@ export function Resume({
       lignes: [
         `Plus-values ${euros(gainPea.plusValue)} (frais déduits) + dividendes ${euros(gainPea.dividendes)} = ${euros(gainPea.brut)}${pctDe(gainPea.brut, inv)}. Aucun impôt tant que l’argent reste dans le PEA.`,
         `Plus-value latente (actions gardées) : ${euros(lat.pv)}${pctDe(lat.pv, inv)}`,
-        `Total gagné cette année + latent : ${euros(brutTotal)}${pctDe(brutTotal, inv)} ; si vous retiriez tout aujourd’hui (${tauxRetrait}, sur les gains) : environ ${euros(netRetrait)}${pctDe(netRetrait, inv)}`,
+        `Total gagné cette année + latent : ${euros(brutTotal)}${pctDe(brutTotal, inv)} ; si vous retiriez tout aujourd’hui (${tauxRetrait}, sur les gains) : impôt environ ${euros(brutTotal - netRetrait)}, il resterait ${euros(netRetrait)}${pctDe(netRetrait, inv)}`,
         ...(inv > 0
           ? [`En % du montant investi sur le PEA (${euros(inv)}, prix de revient des actions détenues). Estimation.`]
           : []),
@@ -293,12 +303,12 @@ export function Resume({
             <div className={`tuile-label ${t.cls === 'rouge' || t.cls === 'violet' ? t.cls : ''}`}>{t.label}</div>
             <div className={`tuile-valeur ${t.cls ?? ''}`}>{t.valeur}</div>
             {t.detail && <div className={`tuile-detail ${t.cls ?? ''}`}>{t.detail}</div>}
-            {t.extra}
             {t.lignes?.map((l) => (
               <div className={`tuile-detail ${t.cls === 'rouge' || t.cls === 'violet' ? t.cls : ''}`} key={l}>
                 {l}
               </div>
             ))}
+            {t.extra}
           </div>
         ))}
       </div>
@@ -411,6 +421,68 @@ function DepuisVisite({ v }: { v?: { total: number; mouvements: Mouvement[]; dat
           </span>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Tableau des impôts estimés du compte-titres : flat tax et barème, sur les plus-values et les dividendes. */
+function ImpotsCto({
+  annee,
+  tmi,
+  pv,
+  div,
+  dejaPreleve,
+  latent,
+}: {
+  annee: string;
+  tmi: number;
+  pv: [number, number];
+  div: [number, number];
+  dejaPreleve: number;
+  latent: [number, number] | null;
+}) {
+  const vide = pv[0] + pv[1] + div[0] + div[1] === 0 && (!latent || latent[0] + latent[1] === 0);
+  if (vide) return null;
+  return (
+    <div className="impots-cto">
+      <table>
+        <thead>
+          <tr>
+            <th>Impôts estimés</th>
+            <th className="num">Flat tax</th>
+            <th className="num">Barème {tmi} %</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Plus-values</td>
+            <td className="num">{euros(pv[0])}</td>
+            <td className="num">{euros(pv[1])}</td>
+          </tr>
+          <tr>
+            <td>Dividendes</td>
+            <td className="num">{euros(div[0])}</td>
+            <td className="num">{euros(div[1])}</td>
+          </tr>
+          <tr className="total">
+            <td>Total {annee}</td>
+            <td className="num">{euros(pv[0] + div[0])}</td>
+            <td className="num">{euros(pv[1] + div[1])}</td>
+          </tr>
+          {latent && (
+            <tr>
+              <td>En plus si tout était vendu aujourd’hui</td>
+              <td className="num">{euros(latent[0])}</td>
+              <td className="num">{euros(latent[1])}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {dejaPreleve > 0 && (
+        <div className="sous">
+          Dividendes : {euros(dejaPreleve)} déjà prélevés à la source (compris dans le montant ci-dessus).
+        </div>
+      )}
     </div>
   );
 }

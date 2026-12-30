@@ -1304,3 +1304,35 @@ section > .titre-repliable {
 .depuis-visite .visite-action {
   margin-left: 0.6em;
 }
+
+.impots-cto {
+  margin: 8px 0;
+  font-size: 0.8rem;
+}
+.impots-cto table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.impots-cto th:first-child,
+.impots-cto td:first-child {
+  width: 36%;
+}
+.impots-cto th,
+.impots-cto td {
+  padding: 3px 2px;
+  border-bottom: 1px solid var(--bord);
+  text-align: left;
+  font-weight: normal;
+}
+.impots-cto th {
+  color: var(--doux);
+  font-size: 0.78rem;
+}
+.impots-cto .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.impots-cto tr.total td {
+  font-weight: 600;
+}
