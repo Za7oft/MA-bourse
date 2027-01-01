@@ -1341,10 +1341,20 @@ section > .titre-repliable {
   cursor: pointer;
   list-style: none;
   min-height: 2.75rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
+  display: grid;
+  grid-template-columns: 1em 1fr;
+  align-items: baseline;
+  gap: 2px 6px;
+}
+.tuile-repliee > summary > span {
+  grid-column: 2;
+}
+.tuile-repliee > summary::before {
+  grid-column: 1;
+  grid-row: 1;
+}
+.tuile-sous-titre {
+  font-size: 0.85rem;
 }
 .tuile-repliee > summary::-webkit-details-marker {
   display: none;

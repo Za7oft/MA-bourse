@@ -26,6 +26,8 @@ interface Tuile {
   extra?: React.ReactNode;
   /** Tuile repliée derrière une flèche (années passées). */
   repliee?: boolean;
+  /** Ligne entre le titre et le montant. */
+  sousTitre?: string;
 }
 
 export function Resume({
@@ -197,6 +199,7 @@ export function Resume({
         cls: 'rouge',
         large: true,
         repliee: !enCours,
+        sousTitre: enCours ? undefined : latenteFigee(annee, comptesCto)[0],
         extra: (
           <ImpotsCto
             annee={annee}
@@ -209,7 +212,6 @@ export function Resume({
         ),
         lignes: [
           ...(enCours ? [] : texteRendement(annee, 'CTO', `Plus-value réalisée ${annee} : `)),
-          ...(enCours ? [] : latenteFigee(annee, comptesCto)),
           `Brut, avant impôts : plus-values ${euros(gain.plusValue)} (frais déduits) + dividendes ${euros(gain.dividendesBrut)} = ${euros(gain.brut)}${pct(gain.pctBrut)}`,
           `Net après impôts, barème (tranche ${tmi} %) : ${euros(gain.netBareme)}${pct(gain.pctBareme)}`,
           `Net après impôts, flat tax : ${euros(gain.netFlat)}${pct(gain.pctFlat)}`,
@@ -250,9 +252,9 @@ export function Resume({
         cls: 'violet',
         large: true,
         repliee: !enCours,
+        sousTitre: enCours ? undefined : latenteFigee(annee, idsPea)[0],
         lignes: [
           ...(enCours ? [] : texteRendement(annee, 'PEA', `Plus-value réalisée ${annee} : `)),
-          ...(enCours ? [] : latenteFigee(annee, idsPea)),
           `Plus-values ${euros(gainPea.plusValue)} (frais déduits) + dividendes ${euros(gainPea.dividendes)} = ${euros(gainPea.brut)}${pctDe(gainPea.brut, inv)}. Aucun impôt tant que l’argent reste dans le PEA.`,
           ...(enCours
             ? [
@@ -360,7 +362,8 @@ export function Resume({
           t.repliee ? (
             <details className={`tuile large tuile-repliee`} key={t.label}>
               <summary>
-                <span className={`tuile-label ${t.cls ?? ''}`}>{t.label}</span>{' '}
+                <span className={`tuile-label ${t.cls ?? ''}`}>{t.label}</span>
+                {t.sousTitre && <span className={`tuile-sous-titre ${t.cls ?? ''}`}>{t.sousTitre}</span>}
                 <span className={`tuile-valeur-petite ${t.cls ?? ''}`}>{t.valeur}</span>
               </summary>
               {t.lignes?.map((l) => (
