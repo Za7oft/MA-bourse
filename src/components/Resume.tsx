@@ -364,11 +364,13 @@ export function Resume({
               <summary>
                 <span className={`tuile-label ${t.cls ?? ''}`}>{t.label}</span>
               </summary>
-              {t.sousTitre && <div className={`tuile-sous-titre ${t.cls ?? ''}`}>{t.sousTitre}</div>}
+              {t.sousTitre && (
+                <div className={`tuile-sous-titre ${t.cls ?? ''}`}>{libelleNoir(t.sousTitre, t.cls === 'rouge')}</div>
+              )}
               <div className={`tuile-valeur ${t.cls ?? ''}`}>{t.valeur}</div>
               {t.lignes?.map((l) => (
                 <div className={`tuile-detail ${t.cls ?? ''}`} key={l}>
-                  {l}
+                  {libelleNoir(l, t.cls === 'rouge')}
                 </div>
               ))}
               {t.extra}
@@ -560,5 +562,17 @@ function ImpotsCto({
         </div>
       )}
     </div>
+  );
+}
+
+/** Années passées du CTO : le libellé (avant « : ») en noir, les chiffres dans la couleur de la tuile. */
+function libelleNoir(ligne: string, actif: boolean) {
+  const i = ligne.indexOf(' : ');
+  if (!actif || i < 0) return ligne;
+  return (
+    <>
+      <span className="libelle-noir">{ligne.slice(0, i)}</span>
+      {ligne.slice(i)}
+    </>
   );
 }

@@ -1368,3 +1368,7 @@ section > .titre-repliable {
 .tuile-valeur-petite {
   font-weight: 600;
 }
+
+.libelle-noir {
+  color: var(--texte);
+}
