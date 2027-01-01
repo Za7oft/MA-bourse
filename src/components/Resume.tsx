@@ -29,6 +29,8 @@ interface Tuile {
   repliee?: boolean;
   /** Ligne entre le titre et le montant. */
   sousTitre?: string;
+  /** Année de la tuile (cessions, +/- values, dividendes, gains) : les années passées sont regroupées en bas. */
+  annee?: string;
 }
 
 export function Resume({
@@ -70,7 +72,10 @@ export function Resume({
     const brut = lignes.reduce((s, c) => s + c.brut, 0);
     const net = lignes.reduce((s, c) => s + c.net, 0);
     const frais = lignes.reduce((s, c) => s + c.frais, 0);
+    const passee = annee < String(new Date().getFullYear());
     const tuileCession = {
+      annee,
+      repliee: passee,
       label: `Cessions ${annee} (brut)`,
       valeur: euros(brut),
       large: true,
@@ -105,6 +110,8 @@ export function Resume({
     return [
       tuileCession,
       {
+        annee,
+        repliee: passee,
         label: `+/- value ${annee} (CTO, au PRU)`,
         valeur: euros(pv.plusValue),
         cls: signe(pv.plusValue),
@@ -160,7 +167,14 @@ export function Resume({
     }
     const pea = lignes.filter((d) => !comptesCto.includes(d.compteId));
     if (pea.length) texte.push(`PEA : ${euros(somme(pea, 'brut'))} brut, rien d’imposé`);
-    return { label: `Dividendes ${annee} (brut)`, valeur: euros(brut), lignes: texte, large: true };
+    return {
+      annee,
+      repliee: annee < String(new Date().getFullYear()),
+      label: `Dividendes ${annee} (brut)`,
+      valeur: euros(brut),
+      lignes: texte,
+      large: true,
+    };
   });
   // Ce que le compte-titres a rapporté cette année, avant et après impôts.
   // Année en cours ouverte ; années passées gardées, repliées en dessous (les plus récentes d'abord).
@@ -178,7 +192,17 @@ export function Resume({
       ...Object.keys(latentesFinAnnee ?? {}).filter((a) => a < anneeEnCours),
     ]),
   ].sort((a, b) => b.localeCompare(a));
-  const tuileGain: Tuile[] = [anneeEnCours, ...anneesPassees].flatMap((a) => tuilesGainDe(a, a === anneeEnCours));
+  const tuileGain: Tuile[] = [anneeEnCours, ...anneesPassees].flatMap((a) =>
+    tuilesGainDe(a, a === anneeEnCours).map((t) => ({ ...t, annee: a })),
+  );
+  // Années passées : toutes leurs tuiles (gains, cessions, +/- values, dividendes) ensemble, repliées, les plus récentes d'abord.
+  const tuilesAnnees = [...tuileGain, ...tuilesCessions, ...tuilesDividendes];
+  const tuilesAnneeEnCours = tuilesAnnees.filter((t) => !t.repliee);
+  const tuilesPassees = tuilesAnnees
+    .filter((t) => t.repliee)
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => (b.t.annee ?? '').localeCompare(a.t.annee ?? '') || a.i - b.i)
+    .map((x) => x.t);
   /** « Plus-value latente au 31/12 » figée pour une année passée, sur les comptes donnés (vide si rien d'enregistré). */
   function latenteFigee(annee: string, ids: string[]): string[] {
     const parCompte = latentesFinAnnee?.[annee];
@@ -331,9 +355,7 @@ export function Resume({
       valeur: euros(r.fraisOperations + r.fraisCompte),
       detail: r.fraisCompte > 0 ? `dont ${euros(r.fraisCompte)} de frais de compte` : undefined,
     },
-    ...tuileGain,
-    ...tuilesCessions,
-    ...tuilesDividendes,
+    ...tuilesAnneeEnCours,
     ...(r.versements > 0 || r.retraits > 0
       ? [
           {
@@ -343,6 +365,7 @@ export function Resume({
           },
         ]
       : []),
+    ...tuilesPassees,
   ];
   // Gains année par année (calculés à partir des opérations enregistrées).
   const anneesGains = [...new Set([...cessions.map((c) => c.annee), ...dividendes.map((d) => d.annee)])].sort((a, b) =>
@@ -375,6 +398,7 @@ export function Resume({
                 <div className={`tuile-sous-titre ${t.cls ?? ''}`}>{libelleNoir(t.sousTitre, t.cls === 'rouge')}</div>
               )}
               <div className={`tuile-valeur ${t.cls ?? ''}`}>{t.valeur}</div>
+              {t.detail && <div className={`tuile-detail ${t.cls ?? ''}`}>{t.detail}</div>}
               {t.lignes?.map((l) => (
                 <div className={`tuile-detail ${t.cls ?? ''}`} key={l}>
                   {libelleNoir(l, t.cls === 'rouge')}
