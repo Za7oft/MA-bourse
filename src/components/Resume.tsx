@@ -123,9 +123,7 @@ export function Resume({
     ) => l.reduce((s, d) => s + d[k], 0);
     const brut = somme(lignes, 'brut');
     const retenues = somme(lignes, 'retenues');
-    const texte: string[] = [`Net reçu : ${euros(brut - retenues)} · prélevé : ${euros(retenues)}`];
-    if (lignes.length > 1)
-      texte.push(lignes.map((d) => `${nomCompte(d.compteId)} : ${euros(d.brut)} brut`).join(' · '));
+    const texte: string[] = [`Net reçu : ${euros(brut - retenues)} · retenu par ZA : ${euros(retenues)}`];
     // Impôts : comptes-titres seulement (rien n'est imposé dans un PEA tant qu'on n'en retire rien).
     const cto = lignes.filter((d) => comptesCto.includes(d.compteId));
     if (cto.length) {
@@ -137,24 +135,31 @@ export function Resume({
       const nonImpose = somme(cto, 'brutNonImpose');
       const i = impotDividendes(d, tmi);
       texte.push(
-        `CTO, brut : ${euros(d.brutAbattement)} avec abattement de 40 %` +
-          (d.brutSansAbattement ? ` · ${euros(d.brutSansAbattement)} sans abattement` : '') +
-          (nonImpose ? ` · ${euros(nonImpose)} non imposé` : ''),
+        `CTO : ${euros(somme(cto, 'brut'))} brut` +
+          (d.brutAbattement ? ` · dont ${euros(d.brutAbattement)} avec abattement de 40 %` : '') +
+          (d.brutSansAbattement ? ` · dont ${euros(d.brutSansAbattement)} sans abattement` : '') +
+          (nonImpose ? ` · dont ${euros(nonImpose)} non imposés` : ''),
       );
       if (i.imposable > 0) {
-        texte.push(
-          `Prélevé : ${euros(i.acompte)} d’acompte d’impôt (12,8 %) + ${euros(i.prelevementsSociaux)} de prélèvements sociaux (18,6 %)` +
-            (d.retenueEtrangere ? ` + ${euros(d.retenueEtrangere)} retenus à l’étranger` : ''),
-        );
-        texte.push(`Crédit d’impôt (déduit de l’impôt l’an prochain) : ${euros(i.credit)}`);
+        const totalFlat = i.flatTax.impot + i.prelevementsSociaux;
+        const totalBareme = i.bareme.impot + i.prelevementsSociaux;
+        const retenuCto = somme(cto, 'retenues');
         const solde = (x: number) =>
-          x < 0 ? `vous récupérez ${euros(-x)}` : x > 0 ? `reste à payer ${euros(x)}` : 'rien à ajouter';
-        texte.push(`Flat tax : impôt ${euros(i.flatTax.impot)}, ${solde(i.flatTax.solde)}`);
+          x < -0.005 ? `vous récupérez ${euros(-x)}` : x > 0.005 ? `reste à payer ${euros(x)}` : 'rien à ajouter';
         texte.push(
-          `Barème (tranche ${tmi} %) : abattement ${euros(i.abattement)}, impôt ${euros(i.bareme.impot)}, ${solde(i.bareme.solde)}`,
+          `Impôt total estimé (impôt + prélèvements sociaux) : flat tax ${euros(totalFlat)} · barème ${tmi} % ${euros(totalBareme)}`,
+        );
+        texte.push(
+          `Déjà retenu par ZA sur le CTO : ${euros(retenuCto)}` +
+            (d.retenueEtrangere ? ` (dont ${euros(d.retenueEtrangere)} retenus à l’étranger)` : ''),
+        );
+        texte.push(
+          `Régularisation l’an prochain : flat tax, ${solde(totalFlat - retenuCto)} · barème, ${solde(totalBareme - retenuCto)}`,
         );
       }
     }
+    const pea = lignes.filter((d) => !comptesCto.includes(d.compteId));
+    if (pea.length) texte.push(`PEA : ${euros(somme(pea, 'brut'))} brut, rien d’imposé`);
     return { label: `Dividendes ${annee} (brut)`, valeur: euros(brut), lignes: texte, large: true };
   });
   // Ce que le compte-titres a rapporté cette année, avant et après impôts.
@@ -569,7 +574,8 @@ function ImpotsCto({
       </table>
       {dejaPreleve > 0 && (
         <div className="sous">
-          Dividendes : {euros(dejaPreleve)} déjà prélevés à la source (compris dans le montant ci-dessus).
+          Dividendes : {euros(dejaPreleve)} déjà retenus par ZA ; la différence avec l’impôt estimé se régularise l’an
+          prochain (détail dans la case Dividendes).
         </div>
       )}
     </div>

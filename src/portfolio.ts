@@ -641,7 +641,8 @@ export function gainAnnuelCto(transactions: Transaction[], comptesCto: string[],
     // Impôt complet sur les dividendes (impôt + prélèvements sociaux), et ce qui a déjà été prélevé à la source.
     impotDivFlat: arrondiCts(impDiv.flatTax.impot + impDiv.prelevementsSociaux),
     impotDivBareme: arrondiCts(impDiv.bareme.impot + impDiv.prelevementsSociaux),
-    divDejaPreleve: arrondiCts(impDiv.acompte + impDiv.prelevementsSociaux),
+    // Ce que le courtier a réellement retenu (brut − net saisis).
+    divDejaPreleve: arrondiCts(dividendesBrut - dividendesNet),
     investi,
     brut,
     netFlat,
