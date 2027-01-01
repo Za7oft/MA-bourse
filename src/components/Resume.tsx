@@ -195,8 +195,44 @@ export function Resume({
   const tuileGain: Tuile[] = [anneeEnCours, ...anneesPassees].flatMap((a) =>
     tuilesGainDe(a, a === anneeEnCours).map((t) => ({ ...t, annee: a })),
   );
+  /** Dividendes nets et frais payés d'une année (année en cours en haut, années passées repliées). */
+  function tuilesDivFrais(annee: string): Tuile[] {
+    const de = transactions.filter((t) => t.date.slice(0, 4) === annee);
+    const div = de.filter((t) => t.type === 'dividende').reduce((x, t) => x + t.prix - t.frais, 0);
+    const fraisOp = de.filter((t) => t.type === 'achat' || t.type === 'vente').reduce((x, t) => x + t.frais, 0);
+    const fraisCompte = de.filter((t) => t.type === 'frais_compte').reduce((x, t) => x + t.prix, 0);
+    const repliee = annee !== anneeEnCours;
+    return [
+      { annee, repliee, label: `Dividendes nets ${annee}`, valeur: euros(div) },
+      {
+        annee,
+        repliee,
+        label: `Frais payés ${annee}`,
+        valeur: euros(fraisOp + fraisCompte),
+        detail: fraisCompte > 0 ? `dont ${euros(fraisCompte)} de frais de compte` : undefined,
+      },
+    ];
+  }
+  const anneesDivFrais = [
+    ...new Set(
+      transactions
+        .filter(
+          (t) =>
+            t.date.slice(0, 4) < anneeEnCours &&
+            (t.type === 'dividende' ||
+              t.type === 'frais_compte' ||
+              ((t.type === 'achat' || t.type === 'vente') && t.frais > 0)),
+        )
+        .map((t) => t.date.slice(0, 4)),
+    ),
+  ];
   // Années passées : toutes leurs tuiles (gains, cessions, +/- values, dividendes) ensemble, repliées, les plus récentes d'abord.
-  const tuilesAnnees = [...tuileGain, ...tuilesCessions, ...tuilesDividendes];
+  const tuilesAnnees = [
+    ...tuileGain,
+    ...tuilesCessions,
+    ...tuilesDividendes,
+    ...anneesDivFrais.flatMap((a) => tuilesDivFrais(a)),
+  ];
   const tuilesAnneeEnCours = tuilesAnnees.filter((t) => !t.repliee);
   const tuilesPassees = tuilesAnnees
     .filter((t) => t.repliee)
@@ -349,12 +385,7 @@ export function Resume({
       lignes: rendementTexte,
       large: rendementTexte.length > 0,
     },
-    { label: 'Dividendes nets', valeur: euros(r.dividendes) },
-    {
-      label: 'Frais payés',
-      valeur: euros(r.fraisOperations + r.fraisCompte),
-      detail: r.fraisCompte > 0 ? `dont ${euros(r.fraisCompte)} de frais de compte` : undefined,
-    },
+    ...tuilesDivFrais(anneeEnCours),
     ...tuilesAnneeEnCours,
     ...(r.versements > 0 || r.retraits > 0
       ? [
