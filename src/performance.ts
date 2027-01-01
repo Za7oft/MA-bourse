@@ -79,7 +79,10 @@ export function gainAnnuelPea(transactions: Transaction[], comptesPea: string[],
   const plusValue = pv?.plusValue ?? 0;
   const div = calculerDividendes(tx).filter((d) => d.annee === annee);
   const dividendes = div.reduce((s, d) => s + d.brut, 0);
-  const investi = calculerPositions(tx, {})
+  const investi = calculerPositions(
+    tx.filter((t) => t.date <= `${annee}-12-31`),
+    {},
+  )
     .filter((p) => p.quantite > 0)
     .reduce((s, p) => s + p.investi, 0);
   return { plusValue, dividendes, brut: arrondi(plusValue + dividendes), investi, vide: !pv && div.length === 0 };

@@ -1336,3 +1336,25 @@ section > .titre-repliable {
 .impots-cto tr.total td {
   font-weight: 600;
 }
+
+.tuile-repliee > summary {
+  cursor: pointer;
+  list-style: none;
+  min-height: 2.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.tuile-repliee > summary::-webkit-details-marker {
+  display: none;
+}
+.tuile-repliee > summary::before {
+  content: '▸';
+}
+.tuile-repliee[open] > summary::before {
+  content: '▾';
+}
+.tuile-valeur-petite {
+  font-weight: 600;
+}

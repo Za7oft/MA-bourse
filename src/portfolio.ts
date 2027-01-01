@@ -620,7 +620,11 @@ export function gainAnnuelCto(transactions: Transaction[], comptesCto: string[],
     },
     tmi,
   );
-  const investi = calculerPositions(tx, {})
+  // Montant investi à la fin de l'année (prix de revient des actions alors détenues).
+  const investi = calculerPositions(
+    tx.filter((t) => t.date <= `${annee}-12-31`),
+    {},
+  )
     .filter((p) => p.quantite > 0)
     .reduce((s, p) => s + p.investi, 0);
   const brut = arrondiCts(plusValue + dividendesBrut);
