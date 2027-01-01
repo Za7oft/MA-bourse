@@ -1377,3 +1377,21 @@ section > .titre-repliable {
 .tuile-detail .morceau {
   white-space: nowrap;
 }
+
+/* Une flèche par année passée, qui rassemble toutes les cases de l'année. */
+.annee-repliee > summary .tuile-label {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--texte);
+}
+.annee-repliee > .tuiles {
+  padding-left: 12px;
+  margin-top: 4px;
+}
+.annee-repliee > .tuiles {
+  gap: 0;
+}
+.annee-repliee .tuile-repliee > summary {
+  min-height: 2.5rem;
+  align-items: center;
+}

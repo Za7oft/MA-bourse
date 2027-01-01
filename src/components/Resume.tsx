@@ -206,7 +206,8 @@ export function Resume({
     const fraisCompte = de.filter((t) => t.type === 'frais_compte').reduce((x, t) => x + t.prix, 0);
     const repliee = annee !== anneeEnCours;
     return [
-      { annee, repliee, label: `Dividendes nets ${annee}`, valeur: euros(div) },
+      // Années passées : le net se lit dans la case « Dividendes (brut) » de l'année.
+      ...(repliee ? [] : [{ annee, repliee, label: `Dividendes nets ${annee}`, valeur: euros(div) }]),
       {
         annee,
         repliee,
@@ -400,8 +401,8 @@ export function Resume({
           },
         ]
       : []),
-    ...tuilesPassees,
   ];
+  const anneesRepliees = [...new Set(tuilesPassees.map((t) => t.annee ?? ''))];
   // Gains année par année (calculés à partir des opérations enregistrées).
   const anneesGains = [...new Set([...cessions.map((c) => c.annee), ...dividendes.map((d) => d.annee)])].sort((a, b) =>
     b.localeCompare(a),
@@ -420,50 +421,58 @@ export function Resume({
   };
   const voirCto = lignesGains.some((l) => l.cto && !l.cto.vide);
   const voirPea = lignesGains.some((l) => l.pea && !l.pea.vide);
+  const afficherTuile = (t: Tuile) =>
+    t.repliee ? (
+      <details className={`tuile large tuile-repliee`} key={t.label}>
+        <summary>
+          <span className={`tuile-label ${t.cls ?? ''}`}>{t.label}</span>
+        </summary>
+        {t.sousTitre && (
+          <div className={`tuile-sous-titre ${t.cls ?? ''}`}>{libelleNoir(t.sousTitre, t.cls === 'rouge')}</div>
+        )}
+        <div className={`tuile-valeur ${t.cls ?? ''}`}>{t.valeur}</div>
+        {t.detail && <div className={`tuile-detail ${t.cls ?? ''}`}>{t.detail}</div>}
+        {t.lignes?.map((l) => (
+          <div className={`tuile-detail ${t.cls ?? ''}`} key={l}>
+            {libelleNoir(l, t.cls === 'rouge')}
+          </div>
+        ))}
+        {t.extra}
+      </details>
+    ) : (
+      <div className={`tuile ${t.large ? 'large' : ''}`} key={t.label}>
+        <div className={`tuile-label ${t.cls === 'rouge' || t.cls === 'violet' ? t.cls : ''}`}>{t.label}</div>
+        <div className={`tuile-valeur ${t.cls ?? ''}`}>{t.valeur}</div>
+        {t.detail && (
+          <div className={`tuile-detail ${t.cls ?? ''}`}>
+            {t.detail.split(' · ').map((morceau, i) => (
+              <Fragment key={i}>
+                {i > 0 && ' · '}
+                <span className="morceau">{morceau}</span>
+              </Fragment>
+            ))}
+          </div>
+        )}
+        {t.lignes?.map((l) => (
+          <div className={`tuile-detail ${t.cls === 'rouge' || t.cls === 'violet' ? t.cls : ''}`} key={l}>
+            {l}
+          </div>
+        ))}
+        {t.extra}
+      </div>
+    );
   return (
     <section>
       <div className="tuiles">
-        {tuiles.map((t) =>
-          t.repliee ? (
-            <details className={`tuile large tuile-repliee`} key={t.label}>
-              <summary>
-                <span className={`tuile-label ${t.cls ?? ''}`}>{t.label}</span>
-              </summary>
-              {t.sousTitre && (
-                <div className={`tuile-sous-titre ${t.cls ?? ''}`}>{libelleNoir(t.sousTitre, t.cls === 'rouge')}</div>
-              )}
-              <div className={`tuile-valeur ${t.cls ?? ''}`}>{t.valeur}</div>
-              {t.detail && <div className={`tuile-detail ${t.cls ?? ''}`}>{t.detail}</div>}
-              {t.lignes?.map((l) => (
-                <div className={`tuile-detail ${t.cls ?? ''}`} key={l}>
-                  {libelleNoir(l, t.cls === 'rouge')}
-                </div>
-              ))}
-              {t.extra}
-            </details>
-          ) : (
-            <div className={`tuile ${t.large ? 'large' : ''}`} key={t.label}>
-              <div className={`tuile-label ${t.cls === 'rouge' || t.cls === 'violet' ? t.cls : ''}`}>{t.label}</div>
-              <div className={`tuile-valeur ${t.cls ?? ''}`}>{t.valeur}</div>
-              {t.detail && (
-                <div className={`tuile-detail ${t.cls ?? ''}`}>
-                  {t.detail.split(' · ').map((morceau, i) => (
-                    <Fragment key={i}>
-                      {i > 0 && ' · '}
-                      <span className="morceau">{morceau}</span>
-                    </Fragment>
-                  ))}
-                </div>
-              )}
-              {t.lignes?.map((l) => (
-                <div className={`tuile-detail ${t.cls === 'rouge' || t.cls === 'violet' ? t.cls : ''}`} key={l}>
-                  {l}
-                </div>
-              ))}
-              {t.extra}
-            </div>
-          ),
-        )}
+        {tuiles.map(afficherTuile)}
+        {anneesRepliees.map((a) => (
+          <details className="tuile large tuile-repliee annee-repliee" key={`annee-${a}`}>
+            <summary>
+              <span className="tuile-label">{a}</span>
+            </summary>
+            <div className="tuiles">{tuilesPassees.filter((t) => t.annee === a).map(afficherTuile)}</div>
+          </details>
+        ))}
       </div>
       {(voirCto || voirPea) && (
         <details className="explications">
