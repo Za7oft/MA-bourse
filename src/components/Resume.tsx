@@ -15,6 +15,9 @@ import { euros, pourcent, signe } from '../format';
 import { texteVisite, type Mouvement } from '../visite';
 import type { LatenteFinAnnee } from '../storage';
 
+/** Première année dont les cases repliées s'affichent (demandé le 02/01/2027). */
+const PREMIERE_ANNEE_AFFICHEE = '2026';
+
 interface Tuile {
   label: string;
   valeur: string;
@@ -235,7 +238,8 @@ export function Resume({
   ];
   const tuilesAnneeEnCours = tuilesAnnees.filter((t) => !t.repliee);
   const tuilesPassees = tuilesAnnees
-    .filter((t) => t.repliee)
+    // Avant 2026, première année suivie dans l'application : pas de cases (les opérations comptent toujours dans les calculs).
+    .filter((t) => t.repliee && (t.annee ?? '') >= PREMIERE_ANNEE_AFFICHEE)
     .map((t, i) => ({ t, i }))
     .sort((a, b) => (b.t.annee ?? '').localeCompare(a.t.annee ?? '') || a.i - b.i)
     .map((x) => x.t);
