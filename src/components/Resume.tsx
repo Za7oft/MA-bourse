@@ -187,6 +187,7 @@ export function Resume({
           />
         ),
         lignes: [
+          ...(enCours ? [] : texteRendement(annee, 'CTO', `Plus-value réalisée ${annee} : `)),
           `Brut, avant impôts : plus-values ${euros(gain.plusValue)} (frais déduits) + dividendes ${euros(gain.dividendesBrut)} = ${euros(gain.brut)}${pct(gain.pctBrut)}`,
           `Net après impôts, barème (tranche ${tmi} %) : ${euros(gain.netBareme)}${pct(gain.pctBareme)}`,
           `Net après impôts, flat tax : ${euros(gain.netFlat)}${pct(gain.pctFlat)}`,
@@ -228,6 +229,7 @@ export function Resume({
         large: true,
         repliee: !enCours,
         lignes: [
+          ...(enCours ? [] : texteRendement(annee, 'PEA', `Plus-value réalisée ${annee} : `)),
           `Plus-values ${euros(gainPea.plusValue)} (frais déduits) + dividendes ${euros(gainPea.dividendes)} = ${euros(gainPea.brut)}${pctDe(gainPea.brut, inv)}. Aucun impôt tant que l’argent reste dans le PEA.`,
           ...(enCours
             ? [
@@ -247,13 +249,15 @@ export function Resume({
   }
 
   // Plus-value réalisée rapportée à ce qu'avaient coûté les actions vendues, par type de compte.
-  function texteRendement(): string[] {
-    const groupes: [string, string[]][] = [
-      ['CTO', comptesCto],
-      ['PEA', idsPea],
-    ];
+  function texteRendement(annee: string, seulement?: 'CTO' | 'PEA', prefixe = ''): string[] {
+    const groupes: [string, string[]][] = (
+      [
+        ['CTO', comptesCto],
+        ['PEA', idsPea],
+      ] as [string, string[]][]
+    ).filter(([nom]) => !seulement || nom === seulement);
     return groupes.flatMap(([nom, ids]) => {
-      const rv = ids.length ? rendementVentes(transactions, ids) : null;
+      const rv = ids.length ? rendementVentes(transactions, ids, annee) : null;
       if (!rv || rv.ventes === 0) return [];
       const choisies =
         rv.nonChoisies < rv.ventes
@@ -261,11 +265,16 @@ export function Resume({
             (rv.nonChoisies > 0 ? ` (${rv.nonChoisies} vente(s) sans ligne choisie, comptée(s) au PRU)` : '')
           : '';
       return [
-        `${nom} : ${euros(rv.pvPru)} gagnés sur ${euros(rv.coutPru)} investis dans les actions vendues, soit ${pourcent(rv.pctPru)} au PRU${choisies}`,
+        `${prefixe || `${nom} : `}${euros(rv.pvPru)} gagnés sur ${euros(rv.coutPru)} investis dans les actions vendues, soit ${pourcent(rv.pctPru)} au PRU${choisies}`,
       ];
     });
   }
-  const rendementTexte = texteRendement();
+  const rendementTexte = texteRendement(anneeEnCours);
+  // Plus-value réalisée de l'année en cours (au PRU, frais compris), comptes affichés.
+  const pvRealiseeAnnee = [comptesCto, idsPea].reduce(
+    (s, ids) => s + (ids.length ? rendementVentes(transactions, ids, anneeEnCours).pvPru : 0),
+    0,
+  );
   const perfLatente = r.investi > 0 ? r.plusValueLatente / r.investi : null;
   const tuiles: Tuile[] = [
     { label: 'Valeur du portefeuille', valeur: euros(r.valeur) },
@@ -278,9 +287,9 @@ export function Resume({
       extra: <DepuisVisite v={depuisVisite} />,
     },
     {
-      label: 'Plus-value réalisée',
-      valeur: euros(r.plusValueRealisee),
-      cls: signe(r.plusValueRealisee),
+      label: `Plus-value réalisée ${anneeEnCours}`,
+      valeur: euros(pvRealiseeAnnee),
+      cls: signe(pvRealiseeAnnee),
       lignes: rendementTexte,
       large: rendementTexte.length > 0,
     },
