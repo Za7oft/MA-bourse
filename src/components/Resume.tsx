@@ -363,9 +363,9 @@ export function Resume({
             <details className={`tuile large tuile-repliee`} key={t.label}>
               <summary>
                 <span className={`tuile-label ${t.cls ?? ''}`}>{t.label}</span>
-                {t.sousTitre && <span className={`tuile-sous-titre ${t.cls ?? ''}`}>{t.sousTitre}</span>}
-                <span className={`tuile-valeur-petite ${t.cls ?? ''}`}>{t.valeur}</span>
               </summary>
+              {t.sousTitre && <div className={`tuile-sous-titre ${t.cls ?? ''}`}>{t.sousTitre}</div>}
+              <div className={`tuile-valeur ${t.cls ?? ''}`}>{t.valeur}</div>
               {t.lignes?.map((l) => (
                 <div className={`tuile-detail ${t.cls ?? ''}`} key={l}>
                   {l}
