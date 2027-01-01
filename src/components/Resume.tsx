@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import type { Compte, Position, Resume as R, Transaction } from '../types';
 import { gainAnnuelPea, latenteApresImpot, rendementVentes } from '../performance';
 import {
@@ -72,6 +73,7 @@ export function Resume({
     const tuileCession = {
       label: `Cessions ${annee} (brut)`,
       valeur: euros(brut),
+      large: true,
       detail:
         `net ${euros(net)} (frais ${euros(frais)})` +
         (lignes.length > 1 ? ` · ${lignes.map((c) => `${nomCompte(c.compteId)} : ${euros(c.brut)}`).join(' · ')}` : ''),
@@ -379,7 +381,16 @@ export function Resume({
             <div className={`tuile ${t.large ? 'large' : ''}`} key={t.label}>
               <div className={`tuile-label ${t.cls === 'rouge' || t.cls === 'violet' ? t.cls : ''}`}>{t.label}</div>
               <div className={`tuile-valeur ${t.cls ?? ''}`}>{t.valeur}</div>
-              {t.detail && <div className={`tuile-detail ${t.cls ?? ''}`}>{t.detail}</div>}
+              {t.detail && (
+                <div className={`tuile-detail ${t.cls ?? ''}`}>
+                  {t.detail.split(' · ').map((morceau, i) => (
+                    <Fragment key={i}>
+                      {i > 0 && ' · '}
+                      <span className="morceau">{morceau}</span>
+                    </Fragment>
+                  ))}
+                </div>
+              )}
               {t.lignes?.map((l) => (
                 <div className={`tuile-detail ${t.cls === 'rouge' || t.cls === 'violet' ? t.cls : ''}`} key={l}>
                   {l}

@@ -1372,3 +1372,8 @@ section > .titre-repliable {
 .libelle-noir {
   color: var(--texte);
 }
+
+/* Un morceau de détail (« net … (frais …) », « CTO : … ») ne se coupe pas en deux. */
+.tuile-detail .morceau {
+  white-space: nowrap;
+}
