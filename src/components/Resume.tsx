@@ -12,6 +12,7 @@ import {
 } from '../portfolio';
 import { euros, pourcent, signe } from '../format';
 import { texteVisite, type Mouvement } from '../visite';
+import type { LatenteFinAnnee } from '../storage';
 
 interface Tuile {
   label: string;
@@ -35,6 +36,8 @@ export function Resume({
   tmi,
   onTmi,
   depuisVisite,
+  latentesFinAnnee,
+  comptesVus,
 }: {
   r: R;
   /** Actions des comptes affichés, avec leur cours. */
@@ -46,6 +49,10 @@ export function Resume({
   onTmi: (tmi: number) => void;
   /** Ce qui a bougé depuis la visite précédente. */
   depuisVisite?: { total: number; mouvements: Mouvement[]; date: string } | null;
+  /** Plus-values latentes figées en fin d'année (année → compte). */
+  latentesFinAnnee?: Record<string, Record<string, LatenteFinAnnee>>;
+  /** Comptes affichés. */
+  comptesVus?: string[];
 }) {
   // Montant des cessions (ventes), une tuile par année : brut, puis net et détail par compte.
   const cessions = calculerCessions(transactions);
@@ -155,20 +162,34 @@ export function Resume({
   const comptesPea = comptes.filter((c) => c.type === 'PEA');
   const idsPea = comptesPea.map((c) => c.id);
   const anneesPassees = [
-    ...new Set(
-      transactions
+    ...new Set([
+      ...transactions
         .filter((t) => (t.type === 'vente' || t.type === 'dividende') && t.date.slice(0, 4) < anneeEnCours)
         .map((t) => t.date.slice(0, 4)),
-    ),
+      ...Object.keys(latentesFinAnnee ?? {}).filter((a) => a < anneeEnCours),
+    ]),
   ].sort((a, b) => b.localeCompare(a));
   const tuileGain: Tuile[] = [anneeEnCours, ...anneesPassees].flatMap((a) => tuilesGainDe(a, a === anneeEnCours));
+  /** « Plus-value latente au 31/12 » figée pour une année passée, sur les comptes donnés (vide si rien d'enregistré). */
+  function latenteFigee(annee: string, ids: string[]): string[] {
+    const parCompte = latentesFinAnnee?.[annee];
+    if (!parCompte) return [];
+    const l = ids.filter((id) => (!comptesVus || comptesVus.includes(id)) && parCompte[id]).map((id) => parCompte[id]);
+    if (l.length === 0) return [];
+    const pv = l.reduce((s, x) => s + x.pv, 0);
+    const investi = l.reduce((s, x) => s + x.investi, 0);
+    const date = l[0].date.split('-').reverse().join('/');
+    return [
+      `Plus-value latente au 31/12/${annee} : ${euros(pv)}${pctDe(pv, investi)} sur ${euros(investi)} investis (figée, cours du ${date})`,
+    ];
+  }
   function tuilesGainDe(annee: string, enCours: boolean): Tuile[] {
     const tuileGain: Tuile[] = [];
     const gain = comptesCto.length ? gainAnnuelCto(transactions, comptesCto, annee, tmi) : null;
     const posCto = positions.filter((p) => comptesCto.includes(p.compteId));
     const latCto =
       enCours && posCto.length ? latenteApresImpot(posCto, transactions, 'CTO', tmi, { aujourdhui }) : null;
-    if (gain && (!gain.vide || latCto)) {
+    if (gain && (!gain.vide || latCto || latenteFigee(annee, comptesCto).length > 0)) {
       const inv = gain.investi;
       tuileGain.push({
         label: `Gagné en ${annee} grâce au CTO`,
@@ -188,6 +209,7 @@ export function Resume({
         ),
         lignes: [
           ...(enCours ? [] : texteRendement(annee, 'CTO', `Plus-value réalisée ${annee} : `)),
+          ...(enCours ? [] : latenteFigee(annee, comptesCto)),
           `Brut, avant impôts : plus-values ${euros(gain.plusValue)} (frais déduits) + dividendes ${euros(gain.dividendesBrut)} = ${euros(gain.brut)}${pct(gain.pctBrut)}`,
           `Net après impôts, barème (tranche ${tmi} %) : ${euros(gain.netBareme)}${pct(gain.pctBareme)}`,
           `Net après impôts, flat tax : ${euros(gain.netFlat)}${pct(gain.pctFlat)}`,
@@ -209,7 +231,7 @@ export function Resume({
     }
     const posPea = enCours ? positions.filter((p) => idsPea.includes(p.compteId)) : [];
     const gainPea = idsPea.length ? gainAnnuelPea(transactions, idsPea, annee) : null;
-    if (gainPea && (!gainPea.vide || posPea.length)) {
+    if (gainPea && (!gainPea.vide || posPea.length || latenteFigee(annee, idsPea).length > 0)) {
       const cinqAns = `${Number(aujourdhui.slice(0, 4)) - 5}${aujourdhui.slice(4)}`;
       const ancien = comptesPea.every((c) => c.dateOuverture && c.dateOuverture <= cinqAns);
       const lat = latenteApresImpot(posPea, transactions, 'PEA', tmi, { aujourdhui, peaPlusDe5Ans: ancien });
@@ -230,6 +252,7 @@ export function Resume({
         repliee: !enCours,
         lignes: [
           ...(enCours ? [] : texteRendement(annee, 'PEA', `Plus-value réalisée ${annee} : `)),
+          ...(enCours ? [] : latenteFigee(annee, idsPea)),
           `Plus-values ${euros(gainPea.plusValue)} (frais déduits) + dividendes ${euros(gainPea.dividendes)} = ${euros(gainPea.brut)}${pctDe(gainPea.brut, inv)}. Aucun impôt tant que l’argent reste dans le PEA.`,
           ...(enCours
             ? [

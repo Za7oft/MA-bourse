@@ -11,6 +11,7 @@ import {
   useDonnees,
   useEtatSauvegarde,
   valider,
+  type LatenteFinAnnee,
 } from './storage';
 import { estOperationTitre, type Compte, type Devise, type Position, type Transaction } from './types';
 import { tauxDuJourDe, useTauxActuel } from './taux';
@@ -64,6 +65,37 @@ export default function App() {
       return { positions: [] as Position[], erreur: (e as Error).message };
     }
   }, [donnees, deviseDe, tauxActuel]);
+
+  // Plus-value latente de fin d'année, figée à la première ouverture de l'année suivante,
+  // avec les cours connus à l'ouverture (ceux de fin d'année), avant toute mise à jour.
+  const coursOuverture = useRef({ cours: donnees.cours, maj: Number(localStorage.getItem('ma-bourse:cours-maj') ?? 0) });
+  useEffect(() => {
+    const annee = String(new Date().getFullYear() - 1);
+    if (donnees.latentesFinAnnee?.[annee]) return;
+    const fin = `${annee}-12-31`;
+    const avant = donnees.transactions.filter((t) => t.date <= fin);
+    if (avant.length === 0) return;
+    let pos: Position[];
+    try {
+      pos = calculerPositions(avant, coursOuverture.current.cours, { deviseDe, tauxActuel: tauxActuel?.taux ?? null });
+    } catch {
+      return;
+    }
+    const detenues = pos.filter((p) => p.quantite > 0);
+    // Une action en dollars a besoin du taux du jour : on attend qu'il soit connu.
+    if (detenues.some((p) => p.devise === 'USD') && !tauxActuel) return;
+    const maj = coursOuverture.current.maj;
+    const date = maj ? new Date(Math.min(maj, Date.now())).toISOString().slice(0, 10) : fin;
+    const parCompte: Record<string, LatenteFinAnnee> = {};
+    for (const p of detenues) {
+      if (p.plusValueLatente == null) continue;
+      const c = (parCompte[p.compteId] ??= { pv: 0, investi: 0, date });
+      c.pv = Math.round((c.pv + p.plusValueLatente) * 100) / 100;
+      c.investi = Math.round((c.investi + p.investi) * 100) / 100;
+    }
+    if (Object.keys(parCompte).length === 0) return;
+    setDonnees((prec) => ({ ...prec, latentesFinAnnee: { ...prec.latentesFinAnnee, [annee]: parCompte } }));
+  }, [donnees.transactions, donnees.latentesFinAnnee, deviseDe, tauxActuel]);
 
   // Achats et ventes d'actions en dollars sans taux : on demande à la BCE le taux de leur jour.
   const datesEssayees = useRef(new Set<string>());
@@ -565,6 +597,8 @@ export default function App() {
               comptes={comptes}
               tmi={donnees.parametres?.tmi ?? 30}
               depuisVisite={depuisVisite && photoAvant ? { ...depuisVisite, date: photoAvant.date } : null}
+              latentesFinAnnee={donnees.latentesFinAnnee}
+              comptesVus={vueTous ? comptes.map((c) => c.id) : [compteChoisi.id]}
               onTmi={(tmi) =>
                 setDonnees((prec) => ({ ...prec, parametres: { ...(prec.parametres ?? parametresVides()), tmi } }))
               }

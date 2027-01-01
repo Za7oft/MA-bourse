@@ -19,6 +19,17 @@ export interface Donnees {
   plans?: Record<string, { quantite: string; prix: string }[]>;
   /** Ordres passés chez le courtier, pas encore exécutés (même forme qu'une opération ; prix = limite). */
   ordres?: Transaction[];
+  /** Plus-value latente figée en fin d'année : année → compte → montants (pris avec les derniers cours de l'année). */
+  latentesFinAnnee?: Record<string, Record<string, LatenteFinAnnee>>;
+}
+
+export interface LatenteFinAnnee {
+  /** Plus-value latente des actions détenues. */
+  pv: number;
+  /** Prix de revient de ces actions. */
+  investi: number;
+  /** Date des cours utilisés (AAAA-MM-JJ). */
+  date: string;
 }
 
 export interface InfoCours {
@@ -127,6 +138,7 @@ export function valider(x: unknown): Donnees {
     noms?: unknown;
     plans?: unknown;
     ordres?: unknown;
+    latentesFinAnnee?: unknown;
   };
   if (!d || !Array.isArray(d.transactions) || typeof d.cours !== 'object' || d.cours === null) {
     throw new Error('Ce fichier n’est pas une sauvegarde de Ma Bourse.');
@@ -150,6 +162,9 @@ export function valider(x: unknown): Donnees {
     ...(d.noms && typeof d.noms === 'object' ? { noms: d.noms as Record<string, string> } : {}),
     ...(d.plans && typeof d.plans === 'object' ? { plans: d.plans as Donnees['plans'] } : {}),
     ...(Array.isArray(d.ordres) ? { ordres: d.ordres as Transaction[] } : {}),
+    ...(d.latentesFinAnnee && typeof d.latentesFinAnnee === 'object'
+      ? { latentesFinAnnee: d.latentesFinAnnee as Donnees['latentesFinAnnee'] }
+      : {}),
   };
 }
 
