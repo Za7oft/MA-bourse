@@ -563,6 +563,23 @@ function ImpotsCto({
             <td className="num">{euros(pv[0] + div[0])}</td>
             <td className="num">{euros(pv[1] + div[1])}</td>
           </tr>
+          {dejaPreleve > 0 && (
+            <tr>
+              <td>Déjà retenu par ZA</td>
+              <td className="num">−{euros(dejaPreleve)}</td>
+              <td className="num">−{euros(dejaPreleve)}</td>
+            </tr>
+          )}
+          {dejaPreleve > 0 && (
+            <tr className="total">
+              <td>Reste à payer en {Number(annee) + 1}</td>
+              {[pv[0] + div[0] - dejaPreleve, pv[1] + div[1] - dejaPreleve].map((x, i) => (
+                <td className="num" key={i}>
+                  {x < 0 ? `à récupérer ${euros(-x)}` : euros(x)}
+                </td>
+              ))}
+            </tr>
+          )}
           {latent && (
             <tr>
               <td>En plus si tout était vendu aujourd’hui</td>
@@ -574,8 +591,8 @@ function ImpotsCto({
       </table>
       {dejaPreleve > 0 && (
         <div className="sous">
-          Dividendes : {euros(dejaPreleve)} déjà retenus par ZA ; la différence avec l’impôt estimé se régularise l’an
-          prochain (détail dans la case Dividendes).
+          « Reste à payer » : impôt et prélèvements sociaux sur les plus-values, plus ou moins la régularisation des
+          dividendes (détail dans la case Dividendes).
         </div>
       )}
     </div>
